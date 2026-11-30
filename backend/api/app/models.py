@@ -1,7 +1,7 @@
 """Таблицы: автоматы, ячейки, заказы, сессия кассира Kaspi."""
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base, utcnow
@@ -18,6 +18,13 @@ class Machine(Base):
     token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # Постоянные расходы точки в месяц (аренда места, интернет, электричество), тенге.
+    monthly_cost: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)
+    # Телефон помощи в подвале витрины.
+    support_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # PIN сервисного режима, заданный в админке. Автомат получает только соль и хэш.
+    pin_salt: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    pin_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class Cell(Base):
@@ -29,6 +36,8 @@ class Cell(Base):
     number: Mapped[int] = mapped_column(Integer)  # номер наклейки 1..8
     title: Mapped[str] = mapped_column(String(200), default="")
     price: Mapped[int] = mapped_column(Integer, default=0)  # тенге
+    cost: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)  # себестоимость штуки, тенге
+    sku: Mapped[str | None] = mapped_column(String(64), nullable=True)  # код номенклатуры в 1С
     stock: Mapped[int] = mapped_column(Integer, default=0)
     image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -42,6 +51,9 @@ class Order(Base):
     cell_number: Mapped[int] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(String(200), default="")
     amount: Mapped[int] = mapped_column(Integer)
+    # Себестоимость на момент покупки. None — не была указана в ячейке.
+    cost: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sku: Mapped[str | None] = mapped_column(String(64), nullable=True)  # код 1С на момент покупки
     status: Mapped[str] = mapped_column(String(32), index=True)
     status_changed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -57,6 +69,8 @@ class Order(Base):
     # Выдача
     dispense_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
     dispense_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    dispensed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # товар выпал
+    refunded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -76,3 +90,51 @@ class KaspiSession(Base):
     org_name: Mapped[str | None] = mapped_column(String(300), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class FinanceSettings(Base):
+    """Одна строка (id=1): как считать налоги и комиссии в статистике.
+    Ставки — в процентах. Налоговый режим компании задаёт бухгалтер."""
+
+    __tablename__ = "finance_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # revenue — % от дохода (упрощённая декларация), profit — % от прибыли (КПН), none — не считать
+    tax_mode: Mapped[str] = mapped_column(String(16), default="revenue")
+    tax_rate: Mapped[float] = mapped_column(Float, default=4.0)
+    vat_enabled: Mapped[bool] = mapped_column(Boolean, default=False)  # цены включают НДС
+    vat_rate: Mapped[float] = mapped_column(Float, default=16.0)
+    kaspi_fee_rate: Mapped[float] = mapped_column(Float, default=0.95)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class OneCSettings(Base):
+    """Одна строка (id=1): обмен с 1С."""
+
+    __tablename__ = "onec_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    # push — сервер сам отправляет события в HTTP-сервис 1С; pull — 1С забирает их по расписанию
+    mode: Mapped[str] = mapped_column(String(8), default="push")
+    url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    username: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    password: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    pull_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class OneCEvent(Base):
+    """Очередь событий для 1С: продажа, возврат, изменение остатка. id — порядковый номер (курсор для 1С)."""
+
+    __tablename__ = "onec_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_id: Mapped[str] = mapped_column(String(80), unique=True)
+    type: Mapped[str] = mapped_column(String(32))
+    payload: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    next_try_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

@@ -5,6 +5,10 @@ os.environ["DISABLE_RECONCILER"] = "1"
 os.environ["ADMIN_TOKEN"] = "admin-secret"
 os.environ["KASPI_WEBHOOK_SECRET"] = "hook-secret"
 
+import tempfile  # noqa: E402
+
+os.environ["MEDIA_DIR"] = tempfile.mkdtemp(prefix="icvend-media-")
+
 from datetime import timedelta  # noqa: E402
 
 import pytest  # noqa: E402
@@ -52,6 +56,14 @@ class FakeKaspi:
 @pytest.fixture()
 def fake():
     return FakeKaspi()
+
+
+@pytest.fixture(autouse=True)
+def _reset_refund_lockout():
+    from app import routes_admin
+
+    routes_admin._refund_fails.clear()
+    yield
 
 
 @pytest.fixture()

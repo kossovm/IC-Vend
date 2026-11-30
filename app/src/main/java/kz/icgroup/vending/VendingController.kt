@@ -15,20 +15,29 @@ import kz.icgroup.vending.data.CellInfo
 import kz.icgroup.vending.data.Config
 import kz.icgroup.vending.data.OrderInfo
 import kz.icgroup.vending.hw.SpringBoard
+import kz.icgroup.vending.ui.Lang
+import java.security.MessageDigest
 import java.util.UUID
 
 /** Что сейчас на экране. */
 sealed interface Screen {
     object Setup : Screen
     object Catalog : Screen
-    /** deadline — момент по SystemClock.elapsedRealtime(), когда истекает QR. */
-    data class Pay(val order: OrderInfo, val deadline: Long) : Screen
-    data class Dispensing(val title: String) : Screen
-    data class Message(val kind: MessageKind, val title: String, val text: String) : Screen
+    /** Заставка: через минуту без касаний на витрине. */
+    object Idle : Screen
+    /** Товар с ценой 0: подтверждение «Получить». */
+    data class FreeConfirm(val cell: CellInfo) : Screen
+    /** deadline — момент по SystemClock.elapsedRealtime(), когда истекает QR; total — сколько секунд было вначале. */
+    data class Pay(val order: OrderInfo, val deadline: Long, val total: Int) : Screen
+    /** amount: null — неизвестно (выдача после перезапуска), 0 — бесплатно. */
+    data class Dispensing(val cell: Int, val title: String, val amount: Int?) : Screen
+    /** until — когда сообщение само закроется (SystemClock.elapsedRealtime()). */
+    data class Message(val type: Msg, val orderId: String?, val until: Long) : Screen
     object Service : Screen
 }
 
-enum class MessageKind { SUCCESS, INFO, PROBLEM }
+/** Итоги и сбои, которые видит покупатель. Тексты — в ui/Strings.kt. */
+enum class Msg { DONE, REFUNDED, FREE_FAILED, HELP, EXPIRED, PAY_FAILED, NO_CONNECTION, LATER, DENIED }
 
 /**
  * Вся логика автомата: витрина → оплата → выдача → результат.
@@ -49,6 +58,12 @@ class VendingController(val config: Config, private val scope: CoroutineScope) {
         private set
     var machineName by mutableStateOf("")
         private set
+    var supportPhone by mutableStateOf("")
+        private set
+    var lang by mutableStateOf(Lang.RU)
+        private set
+    var themeMode by mutableStateOf(config.themeMode)
+        private set
     /** Идёт создание заказа: витрина показывает «Создаём QR…». */
     var busy by mutableStateOf(false)
         private set
@@ -60,9 +75,13 @@ class VendingController(val config: Config, private val scope: CoroutineScope) {
 
     private var pollJob: Job? = null
     private var flowJob: Job? = null
+    private var lastTouch = SystemClock.elapsedRealtime()
 
     private val flowActive: Boolean
         get() = flowJob?.isActive == true
+
+    val pinFromServer: Boolean
+        get() = config.serverPinHash != null
 
     // ── запуск ──
 
@@ -77,18 +96,48 @@ class VendingController(val config: Config, private val scope: CoroutineScope) {
         pollJob = scope.launch {
             recoverJournal()
             while (isActive) {
-                if (screen is Screen.Catalog || screen is Screen.Service) refreshState()
+                if (screen.isShowcase()) refreshState()
                 // Результат выдачи не дошёл до сервера (не было связи): досылаем, когда связь вернулась.
-                if (online && !flowActive && screen is Screen.Catalog && config.loadJournal() != null) recoverJournal()
+                if (online && !flowActive && screen.isShowcase() && config.loadJournal() != null) recoverJournal()
+                // Минута без касаний: заставка, язык обратно на русский.
+                val quiet = SystemClock.elapsedRealtime() - lastTouch
+                if (screen == Screen.Catalog && !busy && quiet > IDLE_MS) {
+                    screen = Screen.Idle
+                    lang = Lang.RU
+                    notice = null
+                }
+                // Ушли с экрана бесплатного товара, не нажав «Получить».
+                if (screen is Screen.FreeConfirm && !busy && quiet > 30_000) screen = Screen.Catalog
                 delay(5_000)
             }
         }
     }
 
+    private fun Screen.isShowcase() = this == Screen.Catalog || this == Screen.Idle || this == Screen.Service
+
     fun shutdown() {
         pollJob?.cancel()
         flowJob?.cancel()
         board.disconnect()
+    }
+
+    /** Любое касание экрана (для заставки). */
+    fun touched() {
+        lastTouch = SystemClock.elapsedRealtime()
+    }
+
+    fun wake() {
+        touched()
+        if (screen == Screen.Idle) screen = Screen.Catalog
+    }
+
+    fun chooseLang(value: Lang) {
+        lang = value
+    }
+
+    fun chooseTheme(mode: String) {
+        config.themeMode = mode
+        themeMode = mode
     }
 
     private suspend fun refreshState() {
@@ -97,9 +146,12 @@ class VendingController(val config: Config, private val scope: CoroutineScope) {
             cells = s.cells
             kaspiReady = s.kaspiReady
             machineName = s.name
+            supportPhone = s.supportPhone
+            config.serverPinSalt = s.servicePin?.salt
+            config.serverPinHash = s.servicePin?.hash
             online = true
             val active = s.activeOrder
-            if (active != null && !flowActive && screen is Screen.Catalog && config.loadJournal() == null) {
+            if (active != null && !flowActive && screen.isShowcase() && screen != Screen.Service && config.loadJournal() == null) {
                 when (active.stage) {
                     // Остался неоплаченный заказ от прошлого покупателя: закрываем.
                     "pay" -> try {
@@ -108,7 +160,7 @@ class VendingController(val config: Config, private val scope: CoroutineScope) {
                         // не страшно, сервер закроет его сам по сроку
                     }
                     // Оплачен, но не выдан (например, автомат перезагрузился): выдаём.
-                    "dispense" -> flowJob = scope.launch { dispense(active.id, active.cell, active.title, null) }
+                    "dispense" -> flowJob = scope.launch { dispense(active.id, active.cell, active.title, active.amount, null) }
                 }
             }
         } catch (e: ApiException) {
@@ -118,29 +170,63 @@ class VendingController(val config: Config, private val scope: CoroutineScope) {
 
     // ── покупка ──
 
+    /** Можно ли нажать на ячейку прямо сейчас. Бесплатным товарам кассир Kaspi не нужен. */
+    fun canBuy(cell: CellInfo?): Boolean =
+        cell != null && cell.available && online && !busy && !flowActive && (cell.price == 0 || kaspiReady)
+
     fun buy(cell: CellInfo) {
-        if (flowActive || busy || !online || !kaspiReady || !cell.available) return
+        touched()
+        if (!canBuy(cell)) return
         notice = null
+        if (cell.price == 0) {
+            screen = Screen.FreeConfirm(cell)
+            return
+        }
+        startOrder(cell.number)
+    }
+
+    /** Кнопка «Получить» на экране бесплатного товара. */
+    fun confirmFree() {
+        touched()
+        val free = screen as? Screen.FreeConfirm ?: return
+        if (busy) return
+        startOrder(free.cell.number) // экран остаётся, пока сервер не ответит
+    }
+
+    fun cancelFree() {
+        touched()
+        if (screen is Screen.FreeConfirm && !busy) screen = Screen.Catalog
+    }
+
+    private fun startOrder(cellNumber: Int) {
+        if (flowActive) return
         flowJob = scope.launch {
             busy = true
             val order = try {
-                api.createOrder(cell.number)
+                api.createOrder(cellNumber)
             } catch (e: ApiException) {
                 notice = e.message
                 null
             } finally {
                 busy = false
             }
-            if (order != null) payLoop(order)
+            when {
+                order == null -> if (screen is Screen.FreeConfirm) screen = Screen.Catalog
+                // Бесплатный товар: сервер сразу разрешает выдачу.
+                order.stage == "dispense" -> dispense(order.id, order.cell, order.title, order.amount, null)
+                order.stage == "pay" -> payLoop(order)
+                else -> showOutcome(order)
+            }
         }
     }
 
-    private fun payScreen(order: OrderInfo) =
-        Screen.Pay(order, SystemClock.elapsedRealtime() + order.secondsLeft * 1000L)
+    private fun payScreen(order: OrderInfo, total: Int) =
+        Screen.Pay(order, SystemClock.elapsedRealtime() + order.secondsLeft * 1000L, total)
 
     private suspend fun payLoop(first: OrderInfo) {
         var order = first
-        screen = payScreen(order)
+        val total = first.secondsLeft.coerceAtLeast(1)
+        screen = payScreen(order, total)
         // Сервер сам закрывает заказ через ~70 с после срока QR. Это запас на случай, если он молчит.
         val giveUpAt = SystemClock.elapsedRealtime() + (order.secondsLeft + 150) * 1000L
         while (true) {
@@ -149,23 +235,15 @@ class VendingController(val config: Config, private val scope: CoroutineScope) {
                 order = api.order(order.id)
             } catch (e: ApiException) {
                 if (SystemClock.elapsedRealtime() > giveUpAt) {
-                    showMessage(
-                        MessageKind.PROBLEM, "Нет связи с сервером",
-                        "Если вы оплатили, деньги вернутся или товар будет выдан. Заказ ${shortId(order.id)}", 15,
-                    )
+                    showMessage(Msg.NO_CONNECTION, order.id, 15)
                     return
                 }
                 continue // связь мигнула: QR остаётся на экране, пробуем дальше
             }
             when (order.stage) {
-                "pay" -> screen = payScreen(order)
+                "pay" -> screen = payScreen(order, total)
                 "dispense" -> {
-                    dispense(order.id, order.cell, order.title, null)
-                    return
-                }
-                "closed" -> {
-                    val text = if (order.status == "expired") "Время оплаты вышло" else "Оплата не прошла"
-                    showMessage(MessageKind.INFO, text, "Выберите товар ещё раз", 5)
+                    dispense(order.id, order.cell, order.title, order.amount, null)
                     return
                 }
                 else -> {
@@ -197,8 +275,8 @@ class VendingController(val config: Config, private val scope: CoroutineScope) {
      * existingToken != null — продолжаем выдачу после перезапуска (разрешение уже запрашивали,
      * но мотор не трогали). Сервер на тот же token снова ответит «можно».
      */
-    private suspend fun dispense(orderId: String, cell: Int, title: String, existingToken: String?) {
-        screen = Screen.Dispensing(title)
+    private suspend fun dispense(orderId: String, cell: Int, title: String, amount: Int?, existingToken: String?) {
+        screen = Screen.Dispensing(cell, title, amount)
         val token = existingToken ?: UUID.randomUUID().toString()
         val journal = Config.Journal(orderId, cell, token, "requested")
         config.saveJournal(journal)
@@ -210,12 +288,12 @@ class VendingController(val config: Config, private val scope: CoroutineScope) {
         }
         if (allowed == null) {
             // Сервер недоступен. Журнал оставляем: при следующем запуске продолжим.
-            showMessage(MessageKind.PROBLEM, "Нет связи с сервером", "Товар будет выдан, когда связь появится. Заказ ${shortId(orderId)}", 15)
+            showMessage(Msg.LATER, orderId, 15)
             return
         }
         if (!allowed) {
             config.saveJournal(null)
-            showMessage(MessageKind.PROBLEM, "Не удалось выдать товар", "Обратитесь к администратору. Заказ ${shortId(orderId)}", 15)
+            showMessage(Msg.DENIED, orderId, 15)
             return
         }
 
@@ -241,41 +319,45 @@ class VendingController(val config: Config, private val scope: CoroutineScope) {
         if (order != null) config.saveJournal(null)
 
         when {
-            journal.phase == "ok" ->
-                showMessage(MessageKind.SUCCESS, "Заберите товар", "Спасибо за покупку!", 6)
+            journal.phase == "ok" -> showMessage(Msg.DONE, journal.orderId, DONE_SECONDS)
             order != null -> showOutcome(order)
-            else -> showMessage(
-                MessageKind.PROBLEM, "Товар не выдан",
-                "Обратитесь к администратору. Заказ ${shortId(journal.orderId)}", 15,
-            )
+            else -> showMessage(Msg.DENIED, journal.orderId, 15)
         }
     }
 
     private suspend fun showOutcome(order: OrderInfo) {
         when (order.stage) {
-            "done" -> showMessage(MessageKind.SUCCESS, "Заберите товар", "Спасибо за покупку!", 6)
-            "refunded", "refunding" -> showMessage(
-                MessageKind.INFO, "Товар не выдан", "Деньги возвращены на ваш счёт Kaspi", 10,
-            )
-            else -> showMessage(
-                MessageKind.PROBLEM, "Нужна помощь администратора",
-                "Назовите номер заказа ${shortId(order.id)}", 15,
-            )
+            "done" -> showMessage(Msg.DONE, order.id, DONE_SECONDS)
+            "refunded", "refunding" -> showMessage(Msg.REFUNDED, order.id, 12)
+            "closed" -> when {
+                order.amount == 0 -> showMessage(Msg.FREE_FAILED, order.id, 8)
+                order.status == "expired" -> showMessage(Msg.EXPIRED, order.id, 8)
+                else -> showMessage(Msg.PAY_FAILED, order.id, 8)
+            }
+            else -> showMessage(Msg.HELP, order.id, 25)
         }
     }
 
-    private suspend fun showMessage(kind: MessageKind, title: String, text: String, seconds: Int) {
-        screen = Screen.Message(kind, title, text)
-        delay(seconds * 1000L)
-        screen = Screen.Catalog
+    private suspend fun showMessage(type: Msg, orderId: String?, seconds: Int) {
+        val msg = Screen.Message(type, orderId, SystemClock.elapsedRealtime() + seconds * 1000L)
+        screen = msg
+        while (screen === msg && SystemClock.elapsedRealtime() < msg.until) delay(250)
+        if (screen === msg) screen = Screen.Catalog
+        touched()
         refreshState()
+    }
+
+    /** Кнопки «Купить ещё» / «Выбрать товар» на экранах итога. */
+    fun dismissMessage() {
+        touched()
+        if (screen is Screen.Message) screen = Screen.Catalog
     }
 
     /** Продолжение после перезапуска приложения или отключения питания. */
     private suspend fun recoverJournal() {
         val j = config.loadJournal() ?: return
         when (j.phase) {
-            "requested" -> dispense(j.orderId, j.cell, "", j.token)
+            "requested" -> dispense(j.orderId, j.cell, "", null, j.token)
             // Питание пропало посреди команды мотору: выдан ли товар, неизвестно. Решит человек.
             "motor_sent" -> report(j.copy(phase = "unknown"))
             else -> report(j)
@@ -295,11 +377,15 @@ class VendingController(val config: Config, private val scope: CoroutineScope) {
         return null
     }
 
-    private fun shortId(orderId: String): String = orderId.take(8).uppercase()
-
     // ── сервисный режим ──
 
-    fun checkPin(pin: String): Boolean = pin == config.pin
+    /** PIN из админки важнее местного: так его можно сбросить удалённо. */
+    fun checkPin(pin: String): Boolean {
+        val salt = config.serverPinSalt
+        val hash = config.serverPinHash
+        if (salt != null && hash != null) return sha256(salt + pin).equals(hash, ignoreCase = true)
+        return pin == config.pin
+    }
 
     fun openService() {
         if (flowActive) return
@@ -309,6 +395,7 @@ class VendingController(val config: Config, private val scope: CoroutineScope) {
     }
 
     fun closeService() {
+        touched()
         screen = if (config.isConfigured) Screen.Catalog else Screen.Setup
     }
 
@@ -338,17 +425,12 @@ class VendingController(val config: Config, private val scope: CoroutineScope) {
         }
     }
 
-    /** Сохраняет настройки и проверяет связь с сервером. */
-    fun saveSettings(serverUrl: String, token: String, pin: String, serialPath: String) {
+    /** Сохраняет настройки и проверяет связь с сервером. PIN меняется в админке. */
+    fun saveSettings(serverUrl: String, token: String, serialPath: String) {
         if (flowActive) return
         notice = null
-        if (pin.length < 4 || !pin.all { it.isDigit() }) {
-            notice = "PIN: минимум 4 цифры"
-            return
-        }
         config.serverUrl = serverUrl
         config.token = token
-        config.pin = pin
         if (serialPath.trim() != config.serialPath) {
             config.serialPath = serialPath.ifBlank { Config.DEFAULT_SERIAL }
             board.disconnect()
@@ -366,5 +448,16 @@ class VendingController(val config: Config, private val scope: CoroutineScope) {
                 notice = if (e.code == 401) "Сервер не узнал токен автомата" else e.message
             }
         }
+    }
+
+    companion object {
+        const val IDLE_MS = 60_000L
+        const val DONE_SECONDS = 8
+
+        fun shortId(orderId: String): String = orderId.take(8).uppercase()
+
+        private fun sha256(text: String): String =
+            MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
     }
 }

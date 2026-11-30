@@ -1,5 +1,6 @@
 package kz.icgroup.vending.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,7 +27,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,22 +42,34 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kz.icgroup.vending.VendingController
-import kz.icgroup.vending.ui.theme.IcBackground
+import kz.icgroup.vending.ui.theme.Ic
 import kz.icgroup.vending.ui.theme.IcBlue
-import kz.icgroup.vending.ui.theme.IcGreenDark
-import kz.icgroup.vending.ui.theme.IcLine
+import kz.icgroup.vending.ui.theme.IcGreen
 import kz.icgroup.vending.ui.theme.IcRed
-import kz.icgroup.vending.ui.theme.IcSurface
-import kz.icgroup.vending.ui.theme.IcText
-import kz.icgroup.vending.ui.theme.IcTextSoft
 
 // ── ввод PIN ──
 
+private const val PIN_MAX_FAILS = 5
+private const val PIN_LOCK_MS = 30_000L
+
 @Composable
 fun PinDialog(check: (String) -> Boolean, onSuccess: () -> Unit, onDismiss: () -> Unit) {
+    val c = Ic.colors
     var pin by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
+    var fails by remember { mutableIntStateOf(0) }
+    var lockedUntil by remember { mutableLongStateOf(0L) }
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(lockedUntil) {
+        while (SystemClock.elapsedRealtime() < lockedUntil) {
+            now = SystemClock.elapsedRealtime()
+            delay(500)
+        }
+        now = SystemClock.elapsedRealtime()
+    }
+    val lockLeft = ((lockedUntil - now) / 1000L).coerceAtLeast(0L)
 
     Box(
         modifier = Modifier
@@ -64,25 +80,25 @@ fun PinDialog(check: (String) -> Boolean, onSuccess: () -> Unit, onDismiss: () -
     ) {
         Column(
             modifier = Modifier
-                .width(360.dp)
+                .width(380.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(IcSurface)
+                .background(c.surface)
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Сервисный режим", color = IcText, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("Сервисный режим", color = c.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Text(
-                text = if (wrong) "Неверный PIN" else "Введите PIN",
-                color = if (wrong) IcRed else IcTextSoft,
+                text = when {
+                    lockLeft > 0 -> "Слишком много попыток. Подождите $lockLeft с"
+                    wrong -> "Неверный PIN"
+                    else -> "Введите PIN"
+                },
+                color = if (wrong || lockLeft > 0) IcRed else c.textSoft,
                 fontSize = 16.sp,
             )
             Spacer(Modifier.height(16.dp))
-            Text(
-                text = if (pin.isEmpty()) " " else "●".repeat(pin.length),
-                color = IcText,
-                fontSize = 32.sp,
-            )
+            Text(text = if (pin.isEmpty()) " " else "●".repeat(pin.length), color = c.text, fontSize = 32.sp)
             Spacer(Modifier.height(16.dp))
 
             val keys = listOf(
@@ -92,9 +108,10 @@ fun PinDialog(check: (String) -> Boolean, onSuccess: () -> Unit, onDismiss: () -
                 listOf("⌫", "0", "OK"),
             )
             for (row in keys) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     for (key in row) {
                         PinKey(key) {
+                            if (lockLeft > 0) return@PinKey
                             when (key) {
                                 "⌫" -> pin = pin.dropLast(1)
                                 "OK" -> if (check(pin)) {
@@ -102,6 +119,11 @@ fun PinDialog(check: (String) -> Boolean, onSuccess: () -> Unit, onDismiss: () -
                                 } else {
                                     wrong = true
                                     pin = ""
+                                    fails++
+                                    if (fails >= PIN_MAX_FAILS) {
+                                        fails = 0
+                                        lockedUntil = SystemClock.elapsedRealtime() + PIN_LOCK_MS
+                                    }
                                 }
                                 else -> if (pin.length < 8) {
                                     pin += key
@@ -111,7 +133,7 @@ fun PinDialog(check: (String) -> Boolean, onSuccess: () -> Unit, onDismiss: () -
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
             }
             TextButton(onClick = onDismiss) { Text("Отмена", fontSize = 18.sp, color = IcBlue) }
         }
@@ -120,15 +142,16 @@ fun PinDialog(check: (String) -> Boolean, onSuccess: () -> Unit, onDismiss: () -
 
 @Composable
 private fun PinKey(label: String, onClick: () -> Unit) {
+    val c = Ic.colors
     Box(
         modifier = Modifier
             .size(84.dp)
             .clip(CircleShape)
-            .background(IcBackground)
+            .background(c.chip)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = IcText, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = c.text, fontSize = 26.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -136,19 +159,20 @@ private fun PinKey(label: String, onClick: () -> Unit) {
 
 @Composable
 fun SetupScreen(controller: VendingController, onAndroidSettings: () -> Unit) {
+    val c = Ic.colors
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(IcBackground)
+            .background(c.background)
             .verticalScroll(rememberScrollState())
             .imePadding()
             .padding(24.dp),
     ) {
-        Text("Настройка автомата", color = IcText, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text("Настройка автомата", color = c.text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text(
             "Адрес сервера и токен выдаёт администратор (создание автомата на сервере).",
-            color = IcTextSoft,
+            color = c.textSoft,
             fontSize = 16.sp,
         )
         Spacer(Modifier.height(20.dp))
@@ -170,7 +194,6 @@ private fun SettingsForm(controller: VendingController) {
     val config = controller.config
     var url by remember { mutableStateOf(config.serverUrl) }
     var token by remember { mutableStateOf(config.token) }
-    var pin by remember { mutableStateOf(config.pin) }
     var serial by remember { mutableStateOf(config.serialPath) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -189,13 +212,6 @@ private fun SettingsForm(controller: VendingController) {
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
-            value = pin,
-            onValueChange = { pin = it.filter { ch -> ch.isDigit() }.take(8) },
-            label = { Text("PIN сервисного режима (цифры)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
             value = serial,
             onValueChange = { serial = it },
             label = { Text("Порт платы моторов") },
@@ -205,7 +221,7 @@ private fun SettingsForm(controller: VendingController) {
         val notice = controller.notice
         if (notice != null) Text(notice, color = IcRed, fontSize = 16.sp)
         Button(
-            onClick = { controller.saveSettings(url, token, pin, serial) },
+            onClick = { controller.saveSettings(url, token, serial) },
             modifier = Modifier.fillMaxWidth().height(56.dp),
         ) {
             Text("Сохранить и проверить связь", fontSize = 18.sp)
@@ -217,47 +233,60 @@ private fun SettingsForm(controller: VendingController) {
 
 @Composable
 fun ServiceScreen(controller: VendingController, onAndroidSettings: () -> Unit, onCloseApp: () -> Unit) {
+    val c = Ic.colors
     val byNumber = controller.cells.associateBy { it.number }
+    val cardShape = RoundedCornerShape(16.dp)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(IcBackground)
+            .background(c.background)
             .verticalScroll(rememberScrollState())
             .imePadding()
             .padding(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Сервисный режим",
-                color = IcText,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
+            Column(Modifier.weight(1f)) {
+                Text("Сервисный режим", color = c.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                if (controller.machineName.isNotBlank()) Text(controller.machineName, color = c.textSoft, fontSize = 16.sp)
+            }
             Button(onClick = { controller.closeService() }) { Text("К витрине", fontSize = 16.sp) }
         }
         Spacer(Modifier.height(12.dp))
-        StatusLine("Сервер", if (controller.online) "на связи" else "нет связи", controller.online)
-        StatusLine("Оплата Kaspi", if (controller.kaspiReady) "кассир подключён" else "кассир не подключён", controller.kaspiReady)
+        Column(
+            Modifier.fillMaxWidth().clip(cardShape).background(c.surface).border(1.dp, c.line, cardShape).padding(14.dp),
+        ) {
+            StatusLine("Сервер", if (controller.online) "на связи" else "нет связи", controller.online)
+            StatusLine("Оплата Kaspi", if (controller.kaspiReady) "кассир подключён" else "кассир не подключён", controller.kaspiReady)
+            StatusLine("Плата моторов", controller.config.serialPath, true)
+            StatusLine(
+                "PIN",
+                if (controller.pinFromServer) "задан в админке" else "местный (по умолчанию 0000), задайте в админке",
+                controller.pinFromServer,
+            )
+        }
         if (controller.serviceLog.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
             Text(
                 controller.serviceLog,
-                color = IcText,
+                color = c.text,
                 fontSize = 16.sp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(IcSurface)
-                    .border(1.dp, IcLine, RoundedCornerShape(12.dp))
+                    .background(c.surface)
+                    .border(1.dp, c.line, RoundedCornerShape(12.dp))
                     .padding(12.dp),
             )
         }
 
         Spacer(Modifier.height(20.dp))
-        Text("Ячейки", color = IcText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("«Тест» крутит пружину один раз: товар выпадет, остаток не изменится.", color = IcTextSoft, fontSize = 14.sp)
+        Text("Ячейки", color = c.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "«Тест» крутит пружину один раз: товар выпадет, остаток не изменится. Остатки сразу уходят на сервер.",
+            color = c.textSoft,
+            fontSize = 14.sp,
+        )
         Spacer(Modifier.height(8.dp))
         for (number in 1..8) {
             val cell = byNumber[number]
@@ -267,25 +296,42 @@ fun ServiceScreen(controller: VendingController, onAndroidSettings: () -> Unit, 
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(IcSurface)
+                    .background(c.surface)
+                    .border(1.dp, c.line, RoundedCornerShape(14.dp))
                     .padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CellBadge(number, 36.dp)
+                ProductPhoto(number, cell?.imageUrl, Modifier.size(52.dp), badge = null, shape = RoundedCornerShape(10.dp))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = if (cell == null || cell.title.isBlank()) "Ячейка $number" else cell.title,
-                        color = IcText,
+                        text = twoDigits(number) + " · " + (if (cell == null || cell.title.isBlank()) "Ячейка $number" else cell.title),
+                        color = c.text,
                         fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                     )
-                    Text("Остаток: $stock", color = if (stock > 0) IcGreenDark else IcRed, fontSize = 14.sp)
+                    Text(
+                        text = when {
+                            cell == null -> "нет данных"
+                            cell.price == 0 -> "бесплатно"
+                            else -> money(cell.price)
+                        },
+                        color = c.textSoft,
+                        fontSize = 14.sp,
+                    )
                 }
                 OutlinedButton(onClick = { controller.setStock(number, stock - 1) }, enabled = cell != null && stock > 0) {
                     Text("−", fontSize = 20.sp)
                 }
-                Spacer(Modifier.width(6.dp))
+                Text(
+                    stock.toString(),
+                    color = if (stock > 0) c.text else IcRed,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.width(44.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
                 OutlinedButton(onClick = { controller.setStock(number, stock + 1) }, enabled = cell != null) {
                     Text("+", fontSize = 20.sp)
                 }
@@ -295,7 +341,29 @@ fun ServiceScreen(controller: VendingController, onAndroidSettings: () -> Unit, 
         }
 
         Spacer(Modifier.height(20.dp))
-        Text("Подключение", color = IcText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Тема экрана", color = c.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("«Авто» — тёмная с 20:00 до 7:00 по часам автомата.", color = c.textSoft, fontSize = 14.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((mode, label) in listOf("auto" to "Авто", "day" to "День", "night" to "Ночь")) {
+                val on = controller.themeMode == mode
+                Text(
+                    label,
+                    color = if (on) c.onButton else c.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (on) c.button else c.surface)
+                        .border(1.dp, if (on) c.button else c.line, RoundedCornerShape(12.dp))
+                        .clickable { controller.chooseTheme(mode) }
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+        Text("Подключение", color = c.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         SettingsForm(controller)
 
@@ -312,9 +380,10 @@ fun ServiceScreen(controller: VendingController, onAndroidSettings: () -> Unit, 
 
 @Composable
 private fun StatusLine(name: String, value: String, ok: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
-        Box(Modifier.size(12.dp).clip(CircleShape).background(if (ok) IcGreenDark else IcRed))
+    val c = Ic.colors
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+        Box(Modifier.size(11.dp).clip(CircleShape).background(if (ok) IcGreen else IcRed))
         Spacer(Modifier.width(8.dp))
-        Text("$name: $value", color = IcText, fontSize = 16.sp)
+        Text("$name: $value", color = c.text, fontSize = 16.sp)
     }
 }

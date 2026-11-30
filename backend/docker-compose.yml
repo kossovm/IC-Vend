@@ -35,6 +35,11 @@ services:
       KASPI_URL: http://kaspi:3000
       KASPI_WEBHOOK_SECRET: ${KASPI_WEBHOOK_SECRET}
       ADMIN_TOKEN: ${ADMIN_TOKEN:?задай ADMIN_TOKEN в .env}
+      # Пароль, который админка спрашивает при каждом возврате денег. Пусто — тот же ADMIN_TOKEN.
+      REFUND_PASSWORD: ${REFUND_PASSWORD:-}
+      MEDIA_DIR: /data/media
+    volumes:
+      - media:/data/media  # фото товаров
     depends_on:
       db:
         condition: service_healthy
@@ -47,3 +52,4 @@ services:
 volumes:
   db:
   kaspi:
+  media:

@@ -12,6 +12,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import kz.icgroup.vending.data.Config
 import kz.icgroup.vending.ui.AppRoot
+import kz.icgroup.vending.ui.rememberNight
 import kz.icgroup.vending.ui.theme.IcVendingTheme
 
 class MainActivity : ComponentActivity() {
@@ -25,7 +26,7 @@ class MainActivity : ComponentActivity() {
 
         controller = VendingController(Config(applicationContext), lifecycleScope)
         setContent {
-            IcVendingTheme {
+            IcVendingTheme(night = rememberNight(controller.themeMode)) {
                 AppRoot(
                     controller = controller,
                     onAndroidSettings = { startActivity(Intent(Settings.ACTION_SETTINGS)) },

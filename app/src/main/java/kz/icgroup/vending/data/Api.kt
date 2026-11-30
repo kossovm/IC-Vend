@@ -36,8 +36,13 @@ data class OrderInfo(
     val scanned: Boolean,
 )
 
+/** PIN сервисного режима из админки: соль и SHA-256(соль + PIN) в hex. */
+data class ServicePin(val salt: String, val hash: String)
+
 data class MachineState(
     val name: String,
+    val supportPhone: String,
+    val servicePin: ServicePin?,
     val kaspiReady: Boolean,
     val cells: List<CellInfo>,
     val activeOrder: OrderInfo?,
@@ -52,8 +57,11 @@ class Api(private val config: Config) {
         val cells = ArrayList<CellInfo>()
         for (i in 0 until cellsJson.length()) cells.add(parseCell(cellsJson.getJSONObject(i)))
         val machine = o.getJSONObject("machine")
+        val pin = o.optJSONObject("service_pin")
         return MachineState(
             name = machine.optString("name", ""),
+            supportPhone = machine.optString("support_phone", ""),
+            servicePin = if (pin == null) null else ServicePin(pin.getString("salt"), pin.getString("hash")),
             kaspiReady = o.optBoolean("kaspi_ready", false),
             cells = cells,
             activeOrder = if (o.isNull("active_order")) null else parseOrder(o.getJSONObject("active_order")),

@@ -2,11 +2,13 @@
 import hmac
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import media
+from . import onec
 from . import orders as svc
 from .db import get_db, utcnow
 from .kaspi import KaspiClient, get_kaspi
@@ -33,14 +35,15 @@ def _order(db: Session, machine: Machine, order_id: str) -> Order:
     return order
 
 
-def _cell_view(c: Cell) -> dict:
+def _cell_view(c: Cell, base_url: str) -> dict:
     return {
         "number": c.number,
         "title": c.title,
         "price": c.price,
         "stock": c.stock,
-        "image_url": c.image_url,
-        "available": bool(c.enabled and c.price > 0 and c.stock > 0),
+        "image_url": media.absolute(c.image_url, base_url),
+        # Цена 0 — товар выдаётся бесплатно, без оплаты.
+        "available": bool(c.enabled and c.price >= 0 and c.stock > 0),
     }
 
 
@@ -63,7 +66,7 @@ class CellRefill(BaseModel):
 
 
 @router.get("/state")
-def state(machine: Machine = Depends(current_machine), db: Session = Depends(get_db)):
+def state(request: Request, machine: Machine = Depends(current_machine), db: Session = Depends(get_db)):
     """Всё, что нужно для витрины: ячейки, готовность оплаты, незавершённый заказ."""
     cells = db.scalars(select(Cell).where(Cell.machine_id == machine.id).order_by(Cell.number)).all()
     active = db.scalar(
@@ -75,9 +78,11 @@ def state(machine: Machine = Depends(current_machine), db: Session = Depends(get
         .order_by(Order.created_at.desc())
     )
     return {
-        "machine": {"code": machine.code, "name": machine.name},
+        "machine": {"code": machine.code, "name": machine.name, "support_phone": machine.support_phone or ""},
+        # PIN сервисного режима из админки. null — действует PIN, заданный на самом автомате.
+        "service_pin": {"salt": machine.pin_salt, "hash": machine.pin_hash} if machine.pin_hash else None,
         "kaspi_ready": db.get(KaspiSession, 1) is not None,
-        "cells": [_cell_view(c) for c in cells],
+        "cells": [_cell_view(c, str(request.base_url)) for c in cells],
         "active_order": svc.order_view(active) if active else None,
     }
 
@@ -129,15 +134,21 @@ def dispense_result(
 
 @router.put("/cells/{number}")
 def refill(
-    number: int, body: CellRefill, machine: Machine = Depends(current_machine), db: Session = Depends(get_db)
+    number: int,
+    body: CellRefill,
+    request: Request,
+    machine: Machine = Depends(current_machine),
+    db: Session = Depends(get_db),
 ):
     """Пополнение с экрана автомата (локальная админка по PIN)."""
     cell = db.scalar(select(Cell).where(Cell.machine_id == machine.id, Cell.number == number))
     if cell is None:
         raise HTTPException(404, "Нет такой ячейки")
+    old_stock = cell.stock
     if body.stock is not None:
         cell.stock = body.stock
     if body.enabled is not None:
         cell.enabled = body.enabled
     db.commit()
-    return _cell_view(cell)
+    onec.record_stock(db, cell, old_stock, cell.stock, "machine")
+    return _cell_view(cell, str(request.base_url))

@@ -2,6 +2,7 @@
 
 Путь заказа:
     awaiting_payment → paid → dispensing → done
+    цена 0 (бесплатно): сразу paid, без Kaspi; ошибка мотора → cancelled
     awaiting_payment → expired | payment_failed | cancelled
     paid/dispensing  → refund_pending → refunded | refund_failed   (ошибка мотора)
     cancelled/expired + поздняя оплата → refund_pending → refunded
@@ -15,6 +16,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from . import kaspi as k
+from . import onec
 from .db import utcnow
 from .models import Cell, KaspiSession, Machine, Order
 
@@ -111,7 +113,7 @@ def order_view(o: Order) -> dict:
 
 def create_order(db: Session, kaspi: k.KaspiClient, machine: Machine, cell_number: int) -> Order:
     cell = db.scalar(select(Cell).where(Cell.machine_id == machine.id, Cell.number == cell_number))
-    if cell is None or not cell.enabled or cell.price <= 0:
+    if cell is None or not cell.enabled or cell.price < 0:
         raise OrderError(409, "Ячейка недоступна")
     if cell.stock <= 0:
         raise OrderError(409, "Товар закончился")
@@ -125,6 +127,9 @@ def create_order(db: Session, kaspi: k.KaspiClient, machine: Machine, cell_numbe
     # Покупатель вернулся в меню и выбрал другое: прошлый неоплаченный заказ закрываем.
     for old in db.scalars(select(Order).where(Order.machine_id == machine.id, Order.status == AWAITING)).all():
         cancel_order(db, old)
+
+    if cell.price == 0:
+        return _create_free(db, machine, cell)
 
     try:
         qr = kaspi.qr_create(get_creds(db), cell.price)
@@ -141,6 +146,8 @@ def create_order(db: Session, kaspi: k.KaspiClient, machine: Machine, cell_numbe
         cell_number=cell.number,
         title=cell.title,
         amount=cell.price,
+        cost=cell.cost or None,
+        sku=cell.sku,
         status=AWAITING,
         status_changed_at=now,
         kaspi_op_id=qr.op_id,
@@ -153,6 +160,33 @@ def create_order(db: Session, kaspi: k.KaspiClient, machine: Machine, cell_numbe
     db.add(order)
     db.commit()
     return order
+
+
+def _create_free(db: Session, machine: Machine, cell: Cell) -> Order:
+    """Бесплатный товар: Kaspi не нужен, заказ сразу готов к выдаче."""
+    now = utcnow()
+    order = Order(
+        id=uuid.uuid4().hex,
+        machine_id=machine.id,
+        cell_number=cell.number,
+        title=cell.title,
+        amount=0,
+        cost=cell.cost or None,
+        sku=cell.sku,
+        status=PAID,
+        status_changed_at=now,
+        kaspi_closed=True,
+        created_at=now,
+        paid_at=now,
+        note="бесплатно",
+    )
+    db.add(order)
+    db.commit()
+    return order
+
+
+def is_free(order: Order) -> bool:
+    return order.amount == 0 and not order.kaspi_op_id
 
 
 def cancel_order(db: Session, order: Order) -> bool:
@@ -216,29 +250,42 @@ def dispense_result(db: Session, kaspi: k.KaspiClient, order: Order, token: str,
     if not order.dispense_token or order.dispense_token != token:
         raise OrderError(409, "Выдача по этому заказу не начиналась")
     if result == "ok":
-        if _transition(db, order, [DISPENSING, NEEDS_REVIEW], DONE, finished_at=utcnow()):
-            db.execute(
-                update(Cell)
-                .where(Cell.machine_id == order.machine_id, Cell.number == order.cell_number, Cell.stock > 0)
-                .values(stock=Cell.stock - 1)
-            )
-            db.commit()
+        now = utcnow()
+        if _transition(db, order, [DISPENSING, NEEDS_REVIEW], DONE, finished_at=now, dispensed_at=now):
+            take_from_stock(db, order)
+            onec.record_sale(db, order)
     elif result == "motor_error":
-        refund_order(db, kaspi, order, "ошибка мотора")
+        if is_free(order):  # денег не было, возвращать нечего
+            _transition(db, order, [DISPENSING], CANCELLED, finished_at=utcnow(), note="бесплатно; ошибка мотора")
+        else:
+            refund_order(db, kaspi, order, "ошибка мотора")
     else:
         # Плата не ответила или автомат перезагрузился посреди выдачи: выпал ли товар, неизвестно.
         _transition(db, order, [DISPENSING], NEEDS_REVIEW, note=f"результат выдачи неизвестен ({result})")
 
 
+def take_from_stock(db: Session, order: Order) -> None:
+    db.execute(
+        update(Cell)
+        .where(Cell.machine_id == order.machine_id, Cell.number == order.cell_number, Cell.stock > 0)
+        .values(stock=Cell.stock - 1)
+    )
+    db.commit()
+
+
 # ── возврат ──
 
 REFUNDABLE = [PAID, DISPENSING, CANCELLED, EXPIRED, PAYMENT_FAILED, REFUND_FAILED, NEEDS_REVIEW]
+# Администратор может вернуть деньги и за выданный товар (жалоба покупателя).
+# Автоматические пути (ошибка мотора, поздняя оплата) выданные заказы не трогают.
+REFUNDABLE_BY_ADMIN = REFUNDABLE + [DONE]
 
 
-def refund_order(db: Session, kaspi: k.KaspiClient, order: Order, reason: str) -> bool:
+def refund_order(db: Session, kaspi: k.KaspiClient, order: Order, reason: str, by_admin: bool = False) -> bool:
     if order.paid_at is None or not order.kaspi_op_id:
         raise OrderError(409, "По заказу не подтверждена оплата, возвращать нечего")
-    if not _transition(db, order, REFUNDABLE, REFUND_PENDING, note=reason):
+    allowed = REFUNDABLE_BY_ADMIN if by_admin else REFUNDABLE
+    if not _transition(db, order, allowed, REFUND_PENDING, note=reason):
         return False
     try:
         kaspi.refund(get_creds(db), order.kaspi_op_id, order.amount)
@@ -246,7 +293,9 @@ def refund_order(db: Session, kaspi: k.KaspiClient, order: Order, reason: str) -
         log.error("refund failed for %s: %s", order.id, e)
         _transition(db, order, [REFUND_PENDING], REFUND_FAILED, note=f"{reason}; возврат не прошёл: {e}"[:500])
         return False
-    _transition(db, order, [REFUND_PENDING], REFUNDED, finished_at=utcnow())
+    now = utcnow()
+    _transition(db, order, [REFUND_PENDING], REFUNDED, finished_at=now, refunded_at=now)
+    onec.record_refund(db, order, reason)
     return True
 
 

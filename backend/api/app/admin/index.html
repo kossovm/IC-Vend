@@ -1,0 +1,1536 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IC Vending — админка</title>
+<link rel="icon" href="/admin/logo.png">
+<style>
+  :root {
+    --green: #8DC73F; --green-ink: #4E7A1C; --green-soft: #EEF7E2;
+    --blue: #7684A7; --blue-ink: #4F5B7A; --blue-soft: #ECEFF5;
+    --red: #E3242C; --red-ink: #A3161C; --red-soft: #FCE9EA;
+    --amber-soft: #FFF4DC; --amber-ink: #8A5A00;
+    --bg: #F4F6F9; --card: #FFFFFF; --line: #E1E5EC; --text: #262C3A; --soft: #6B7385;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1, h2, h3 { margin: 0; font-weight: 600; }
+  h2 { font-size: 20px; }
+  button, input { font: inherit; color: inherit; }
+  .hidden { display: none !important; }
+  .muted { color: var(--soft); font-size: 13px; }
+
+  .btn { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px 14px; cursor: pointer; white-space: nowrap; }
+  .btn:hover { border-color: var(--blue); }
+  .btn.primary { background: var(--green-ink); border-color: var(--green-ink); color: #fff; font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.danger { color: var(--red-ink); border-color: #F2C3C5; }
+  .btn.small { padding: 5px 10px; font-size: 13px; }
+  .btn:disabled { opacity: .55; cursor: default; }
+  input[type=text], input[type=number], input[type=tel], input[type=password] {
+    width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: #fff;
+  }
+  input:focus { outline: 2px solid var(--green); outline-offset: 0; border-color: transparent; }
+  label { display: block; font-size: 13px; color: var(--soft); }
+  label > input, label > .stepper { margin-top: 4px; }
+
+  /* вход */
+  .login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .login-card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 28px; width: 100%; max-width: 380px; text-align: center; }
+  .login-card img { width: 96px; }
+  .login-card h1 { font-size: 22px; margin: 12px 0 4px; }
+  .login-card form { margin-top: 18px; display: grid; gap: 10px; text-align: left; }
+  .error { color: var(--red-ink); font-size: 13px; min-height: 18px; }
+
+  /* шапка */
+  header { background: var(--card); border-bottom: 3px solid var(--green); position: sticky; top: 0; z-index: 5; }
+  .header-in { max-width: 1100px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .header-in img { height: 40px; }
+  .brand { font-weight: 600; font-size: 17px; }
+  nav { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+  nav button { border: 0; background: none; padding: 8px 12px; border-radius: 10px; cursor: pointer; color: var(--soft); font-weight: 500; }
+  nav button.active { background: var(--green-soft); color: var(--green-ink); }
+  .count { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 10px; background: var(--red); color: #fff; font-size: 12px; text-align: center; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; }
+
+  /* автоматы */
+  .machine { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-bottom: 20px; }
+  .machine-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+  .machine-head .grow { flex: 1; }
+  .online { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--soft); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); }
+  .dot.on { background: var(--green); }
+  .shelf { display: grid; grid-template-columns: 1fr; gap: 12px; margin-bottom: 12px; }
+  .shelf.two { grid-template-columns: 1fr 1fr; }
+  .cell { display: flex; gap: 14px; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: #FBFCFD; }
+  .cell.dirty { border-color: var(--green); box-shadow: 0 0 0 1px var(--green) inset; }
+  .photo { position: relative; width: 112px; height: 112px; flex: none; border-radius: 12px; background: var(--bg); overflow: hidden;
+           display: flex; align-items: center; justify-content: center; color: var(--blue); font-size: 34px; font-weight: 600; }
+  .photo img { width: 100%; height: 100%; object-fit: cover; }
+  .badge { position: absolute; top: 6px; left: 6px; width: 28px; height: 28px; border-radius: 50%; background: var(--red); color: #fff;
+           font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+  .fields { flex: 1; min-width: 0; display: grid; gap: 8px; align-content: start; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stepper { display: flex; }
+  .stepper input { border-radius: 0; text-align: center; min-width: 0; }
+  .stepper button { width: 34px; flex: none; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 18px; line-height: 1; }
+  .stepper button:first-child { border-radius: 10px 0 0 10px; border-right: 0; }
+  .stepper button:last-child { border-radius: 0 10px 10px 0; border-left: 0; }
+  .f-stock.zero { color: var(--red-ink); font-weight: 600; }
+  .check { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 14px; }
+  .check input { width: 18px; height: 18px; accent-color: var(--green-ink); }
+  .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .msg { font-size: 13px; color: var(--soft); }
+  .msg.err { color: var(--red-ink); }
+  .msg.ok { color: var(--green-ink); }
+
+  .token-box { background: var(--green-soft); border: 1px solid #CFE6B2; border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+  .token-box .tok { display: flex; gap: 8px; margin: 8px 0 4px; }
+  .token-box input { font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
+
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-bottom: 20px; }
+  .panel h2 { margin-bottom: 12px; }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+  .empty { text-align: center; color: var(--soft); padding: 30px 10px; }
+
+  /* заказы */
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .seg { display: inline-flex; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 3px; max-width: 100%; overflow-x: auto; }
+  .seg button { white-space: nowrap; flex: none; border: 0; background: none; padding: 6px 12px; border-radius: 8px; cursor: pointer; color: var(--soft); }
+  .seg button.active { background: var(--blue-soft); color: var(--blue-ink); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 14px; }
+  th { background: #F9FAFC; color: var(--soft); font-weight: 500; font-size: 13px; }
+  tr:last-child td { border-bottom: 0; }
+  .chip { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 13px; white-space: nowrap; }
+  .chip.ok { background: var(--green-soft); color: var(--green-ink); }
+  .chip.bad { background: var(--red-soft); color: var(--red-ink); }
+  .chip.wait { background: var(--amber-soft); color: var(--amber-ink); }
+  .chip.info { background: var(--blue-soft); color: var(--blue-ink); }
+  .note { color: var(--soft); font-size: 13px; margin-top: 4px; }
+  .order-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+
+  /* Kaspi */
+  .status-line { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; margin-bottom: 14px; }
+  .status-line.ok { background: var(--green-soft); color: var(--green-ink); }
+  .status-line.bad { background: var(--red-soft); color: var(--red-ink); }
+  .status-line.wait { background: var(--amber-soft); color: var(--amber-ink); }
+  .warn { background: var(--amber-soft); color: var(--amber-ink); border-radius: 12px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
+  .kaspi-form { display: grid; gap: 10px; max-width: 360px; }
+
+  /* статистика */
+  select, input[type=date], input[type=search] { border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; background: #fff; }
+  input[type=search] { min-width: 260px; flex: 1; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+  .kpi .label { font-size: 13px; color: var(--soft); }
+  .kpi .value { font-size: 26px; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi .value.neg { color: var(--red-ink); }
+  .kpi .sub { font-size: 13px; color: var(--soft); margin-top: 2px; }
+  .grid2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; }
+  .grid2 > .panel { min-width: 0; }
+  .chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .chart .bar { fill: var(--green-ink); }
+  .chart .bar.hl { fill: #33520F; }
+  .chart .hit { fill: transparent; cursor: default; }
+  .chart .gridline { stroke: var(--line); stroke-width: 1; }
+  .chart text { fill: var(--soft); font-size: 11px; font-family: inherit; }
+  .tip { position: fixed; pointer-events: none; background: var(--text); color: #fff; padding: 8px 10px; border-radius: 10px; font-size: 13px; z-index: 30; line-height: 1.4; }
+  .pl-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .pl-row:last-child { border-bottom: 0; }
+  .pl-row .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pl-row.total { font-weight: 600; font-size: 16px; }
+  .pl-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--bg); overflow: hidden; }
+  .pl-bar div { height: 100%; border-radius: 3px; background: var(--blue); }
+  .pl-bar.pos div { background: var(--green-ink); }
+  .pl-bar.neg div { background: var(--red); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.num, th.num { text-align: right; }
+  .alert { border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .alert.warn2 { background: var(--amber-soft); color: var(--amber-ink); }
+  .alert.bad { background: var(--red-soft); color: var(--red-ink); }
+  details summary { cursor: pointer; color: var(--blue-ink); font-size: 14px; margin-top: 10px; }
+  details table { margin-top: 8px; }
+  .fin-form { display: grid; gap: 12px; max-width: 560px; }
+  .radio { display: flex; gap: 8px; align-items: flex-start; color: var(--text); font-size: 14px; }
+  .radio input { margin-top: 3px; accent-color: var(--green-ink); }
+  .radio small { display: block; color: var(--soft); }
+  .rate { display: flex; align-items: center; gap: 8px; }
+  .rate input { width: 90px; }
+  .hint { font-size: 13px; color: var(--soft); }
+  .hint b { color: var(--green-ink); font-weight: 600; }
+  .hint.neg b { color: var(--red-ink); }
+  .msettings { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; background: var(--bg); border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+
+  /* возврат */
+  dialog { border: 0; border-radius: 18px; padding: 0; width: min(460px, calc(100% - 32px)); }
+  dialog::backdrop { background: rgba(20, 24, 33, .45); }
+  dialog form { padding: 20px; display: grid; gap: 12px; }
+  .btn.danger-fill { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
+
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--text); color: #fff; padding: 10px 16px;
+           border-radius: 12px; font-size: 14px; max-width: calc(100% - 32px); z-index: 20; }
+  #toast.err { background: var(--red-ink); }
+
+  @media (max-width: 760px) {
+    .shelf.two { grid-template-columns: 1fr; }
+    .row2 { grid-template-columns: 1fr; }
+    .form-row { grid-template-columns: 1fr; }
+    .grid2 { grid-template-columns: 1fr; }
+    .msettings { grid-template-columns: 1fr; }
+    input[type=search] { min-width: 0; width: 100%; }
+    .photo { width: 88px; height: 88px; }
+    nav { margin-left: 0; width: 100%; }
+    table, thead, tbody, tr, td { display: block; }
+    thead { display: none; }
+    tr { border-bottom: 1px solid var(--line); padding: 8px 0; }
+    td { border: 0; padding: 4px 12px; }
+    td[data-label]::before { content: attr(data-label) ": "; color: var(--soft); }
+    td.num[data-label] { display: flex; justify-content: space-between; gap: 12px; text-align: left; }
+    td.num[data-label]::before { content: attr(data-label); }
+  }
+</style>
+</head>
+<body>
+
+<!-- вход -->
+<div id="login" class="login hidden">
+  <div class="login-card">
+    <img src="/admin/logo.png" alt="IC Group">
+    <h1>IC Vending</h1>
+    <div class="muted">Управление автоматами</div>
+    <form id="login-form">
+      <label>Токен администратора
+        <input id="login-token" type="password" autocomplete="current-password" placeholder="ADMIN_TOKEN из backend/.env">
+      </label>
+      <div id="login-error" class="error"></div>
+      <button class="btn primary" type="submit">Войти</button>
+    </form>
+  </div>
+</div>
+
+<!-- приложение -->
+<div id="app" class="hidden">
+  <header>
+    <div class="header-in">
+      <img src="/admin/logo.png" alt="IC Group">
+      <div class="brand">IC Vending</div>
+      <nav>
+        <button data-tab="machines" class="active">Автоматы</button>
+        <button data-tab="orders">Заказы<span id="problem-count" class="count hidden"></span></button>
+        <button data-tab="stats">Статистика</button>
+        <button data-tab="onec">1С<span id="onec-count" class="count hidden"></span></button>
+        <button data-tab="kaspi">Kaspi</button>
+        <button id="logout">Выйти</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section id="tab-machines">
+      <div id="machines-list"></div>
+      <div class="panel">
+        <h2>Добавить автомат</h2>
+        <form id="add-machine" class="form-row">
+          <label>Код автомата<input type="text" name="code" placeholder="ZX20000901" required maxlength="64"></label>
+          <label>Название<input type="text" name="name" placeholder="Офис, 2 этаж" maxlength="200"></label>
+          <button class="btn primary" type="submit">Добавить</button>
+        </form>
+        <div id="add-result"></div>
+      </div>
+    </section>
+
+    <section id="tab-orders" class="hidden">
+      <div class="toolbar">
+        <div class="seg" id="orders-mode">
+          <button data-mode="problems" class="active">Требуют внимания</button>
+          <button data-mode="all">Все заказы</button>
+        </div>
+        <button class="btn" id="orders-refresh">Обновить</button>
+        <span class="muted" id="orders-updated"></span>
+      </div>
+      <form class="toolbar" id="orders-search">
+        <input type="search" name="q" placeholder="Номер заказа с экрана автомата или номер операции Kaspi" autocomplete="off">
+        <button class="btn" type="submit">Найти</button>
+        <button class="btn hidden" type="button" id="orders-search-clear">Сбросить</button>
+      </form>
+      <div id="orders-list"></div>
+    </section>
+
+    <section id="tab-stats" class="hidden">
+      <div class="toolbar">
+        <div class="seg" id="period">
+          <button data-p="today">Сегодня</button><button data-p="yesterday">Вчера</button><button data-p="7" class="active">7 дней</button>
+          <button data-p="30">30 дней</button><button data-p="month">Этот месяц</button><button data-p="prev">Прошлый месяц</button>
+        </div>
+      </div>
+      <div class="toolbar">
+        <input type="date" id="st-from" aria-label="С"> — <input type="date" id="st-to" aria-label="По">
+        <select id="st-machine" aria-label="Автомат"><option value="">Все автоматы</option></select>
+        <button class="btn" id="st-csv">Выгрузить заказы (CSV)</button>
+      </div>
+      <div id="st-alerts"></div>
+      <div class="kpis" id="st-kpis"></div>
+      <div class="grid2">
+        <div class="panel"><h2>Выручка по дням</h2><div class="chart" id="ch-days"></div>
+          <details><summary>Таблица по дням</summary><div id="st-days-table"></div></details></div>
+        <div class="panel"><h2>Из чего складывается прибыль</h2><div id="st-pl"></div></div>
+      </div>
+      <div class="grid2">
+        <div class="panel"><h2>Продажи по часам</h2><div class="muted" style="margin:-6px 0 10px">Сколько штук продано в каждый час дня за период</div><div class="chart" id="ch-hours"></div></div>
+        <div class="panel"><h2>Заканчивается</h2><div id="st-low"></div></div>
+      </div>
+      <div class="panel"><h2>Товары</h2><div id="st-products"></div></div>
+      <div class="panel"><h2>Автоматы</h2><div id="st-machines"></div></div>
+      <div class="panel">
+        <h2>Налоги и комиссии</h2>
+        <form class="fin-form" id="fin-form">
+          <div class="warn">Режим налогообложения и ставку уточните у бухгалтера IC Group. Налог здесь — оценка для понимания прибыли, а не расчёт для декларации.</div>
+          <label class="radio"><input type="radio" name="tax_mode" value="revenue"><span>Процент от дохода<small>Упрощённая декларация: в 2026 году базовая ставка 4%, маслихат города может установить от 2 до 6%</small></span></label>
+          <label class="radio"><input type="radio" name="tax_mode" value="profit"><span>Процент от прибыли<small>Общеустановленный режим, КПН 20%</small></span></label>
+          <label class="radio"><input type="radio" name="tax_mode" value="none"><span>Не считать налог</span></label>
+          <label class="rate">Ставка налога, %<input type="number" name="tax_rate" min="0" max="50" step="0.01"></label>
+          <label class="check"><input type="checkbox" name="vat_enabled">Компания платит НДС (цены на автомате включают НДС)</label>
+          <label class="rate">Ставка НДС, %<input type="number" name="vat_rate" min="0" max="50" step="0.01"></label>
+          <label class="rate">Комиссия Kaspi QR, %<input type="number" name="kaspi_fee_rate" min="0" max="20" step="0.01"></label>
+          <div class="actions"><button class="btn primary" type="submit">Сохранить</button><span class="msg" id="fin-msg"></span></div>
+        </form>
+      </div>
+    </section>
+
+    <section id="tab-onec" class="hidden">
+      <div class="panel">
+        <h2>Обмен с 1С</h2>
+        <div id="onec-status" class="status-line wait">Загружаем…</div>
+        <form class="fin-form" id="onec-form">
+          <label class="check"><input type="checkbox" name="enabled">Отправлять в 1С каждую продажу, возврат и изменение остатков</label>
+          <label class="radio"><input type="radio" name="mode" value="push"><span>Сервер отправляет сам (push)<small>Для облачной 1С: нужен опубликованный HTTP-сервис базы. Наш сервер может оставаться во внутренней сети.</small></span></label>
+          <label class="radio"><input type="radio" name="mode" value="pull"><span>1С забирает сама (pull)<small>Нужно, чтобы облако 1С видело этот сервер из интернета.</small></span></label>
+          <div id="onec-push-fields" style="display:grid;gap:10px">
+            <label>Адрес HTTP-сервиса 1С<input type="text" name="url" placeholder="https://…/база/hs/icvend/event"></label>
+            <div class="row2">
+              <label>Пользователь 1С<input type="text" name="username" autocomplete="off"></label>
+              <label>Пароль<input type="password" name="password" autocomplete="new-password"></label>
+            </div>
+          </div>
+          <div id="onec-pull-fields" class="token-box hidden"></div>
+          <div class="actions">
+            <button class="btn primary" type="submit">Сохранить</button>
+            <button class="btn" type="button" id="onec-test">Проверить связь</button>
+            <span class="msg" id="onec-msg"></span>
+          </div>
+        </form>
+        <div class="muted" style="margin-top:12px">Формат обмена и заготовка кода для программиста 1С: <a href="/admin/1c.md" target="_blank" rel="noopener">описание обмена</a>.
+          Код товара в 1С задаётся у каждой ячейки на вкладке «Автоматы».</div>
+      </div>
+      <div class="panel">
+        <h2>Очередь</h2>
+        <div class="toolbar">
+          <button class="btn" id="onec-retry">Отправить сейчас</button>
+          <button class="btn" id="onec-snapshot">Отправить остатки</button>
+        </div>
+        <form class="toolbar" id="onec-export">
+          <span class="muted">Продажи до включения обмена:</span>
+          <input type="date" name="date_from" required> — <input type="date" name="date_to" required>
+          <button class="btn" type="submit">Отправить за период</button>
+        </form>
+        <div id="onec-events"></div>
+      </div>
+    </section>
+
+    <section id="tab-kaspi" class="hidden">
+      <div class="panel">
+        <h2>Кассир Kaspi</h2>
+        <div id="kaspi-status" class="status-line wait">Проверяем…</div>
+        <button class="btn" id="kaspi-check">Проверить ещё раз</button>
+      </div>
+      <div class="panel">
+        <h2>Подключить кассира</h2>
+        <div class="warn">Нужен отдельный номер кассира. Если с этого номера войти в приложение Kaspi Pay или в другой проект, сессия здесь пропадёт и оплата на всех автоматах остановится.</div>
+        <form id="kaspi-phone" class="kaspi-form">
+          <label>Номер кассира, 10 цифр без +7<input type="tel" name="phone" placeholder="7001234567" required></label>
+          <button class="btn primary" type="submit">Отправить SMS</button>
+        </form>
+        <form id="kaspi-otp" class="kaspi-form hidden">
+          <label>Код из SMS<input type="text" name="otp" inputmode="numeric" autocomplete="one-time-code" required></label>
+          <div class="actions">
+            <button class="btn primary" type="submit">Войти</button>
+            <button class="btn" type="button" id="kaspi-back">Другой номер</button>
+          </div>
+        </form>
+        <div id="kaspi-msg" class="msg" style="margin-top:10px"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="refund-dlg">
+  <form method="dialog" id="refund-form">
+    <h2>Вернуть деньги покупателю</h2>
+    <div id="refund-info"></div>
+    <div class="warn hidden" id="refund-warn"></div>
+    <label>Причина возврата<input type="text" name="reason" required maxlength="300" placeholder="Например: товар застрял, покупатель пожаловался"></label>
+    <label>Пароль администратора<input type="password" name="password" required maxlength="200" autocomplete="off"></label>
+    <div class="actions">
+      <button class="btn danger-fill" value="ok" id="refund-ok">Вернуть</button>
+      <button class="btn" value="cancel" formnovalidate>Отмена</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="tip" class="tip hidden"></div>
+<div id="toast" class="hidden"></div>
+
+<script>
+"use strict";
+const TOKEN_KEY = "icvend_admin_token";
+const SHELVES = [[1], [2], [3, 4], [5, 6], [7, 8]]; // как полки в шкафу, сверху вниз
+const STATUS = {
+  awaiting_payment: ["Ждёт оплату", "wait"],
+  paid: ["Оплачен, ждёт выдачу", "wait"],
+  dispensing: ["Выдаётся", "wait"],
+  done: ["Выдан", "ok"],
+  cancelled: ["Отменён", "info"],
+  expired: ["Время оплаты вышло", "info"],
+  payment_failed: ["Оплата не прошла", "info"],
+  refund_pending: ["Возврат в процессе", "wait"],
+  refunded: ["Деньги возвращены", "info"],
+  refund_failed: ["Возврат не прошёл", "bad"],
+  needs_review: ["Нужна проверка", "bad"],
+};
+
+let token = localStorage.getItem(TOKEN_KEY) || "";
+let machines = [];
+const saved = {};        // "id:номер" → последние сохранённые значения ячейки
+let tab = "machines";
+let ordersMode = "problems";
+let kaspiProcessId = null;
+let fin = { tax_mode: "revenue", tax_rate: 4, vat_enabled: false, vat_rate: 16, kaspi_fee_rate: 0.95 };
+let ordersQuery = "";
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const pad = (n) => String(n).padStart(2, "0");
+const money = (n) => Number(n).toLocaleString("ru-RU") + " ₸";
+const when = (iso) => iso ? new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+
+function toast(text, isError = false) {
+  const t = $("#toast");
+  t.textContent = text;
+  t.className = isError ? "err" : "";
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.add("hidden"), isError ? 6000 : 3000);
+}
+
+async function api(method, path, body) {
+  const opt = { method, headers: { "X-Admin-Token": token } };
+  if (body instanceof FormData) {
+    opt.body = body;
+  } else if (body !== undefined) {
+    opt.headers["Content-Type"] = "application/json";
+    opt.body = JSON.stringify(body);
+  }
+  let res;
+  try {
+    res = await fetch(path, opt);
+  } catch (e) {
+    throw new Error("Нет связи с сервером");
+  }
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* пустой ответ */ }
+  if (res.status === 401) {
+    logout("Токен не подошёл. Войдите заново.");
+    throw new Error("Неверный токен");
+  }
+  if (!res.ok) {
+    let d = data && data.detail;
+    if (Array.isArray(d)) d = d.map((x) => x.msg).join("; ");
+    throw new Error(d || "Ошибка сервера " + res.status);
+  }
+  return data;
+}
+
+// ── вход ──
+
+function showApp(visible) {
+  $("#login").classList.toggle("hidden", visible);
+  $("#app").classList.toggle("hidden", !visible);
+}
+
+function logout(message) {
+  token = "";
+  localStorage.removeItem(TOKEN_KEY);
+  showApp(false);
+  $("#login-error").textContent = message || "";
+  $("#login-token").value = "";
+}
+
+$("#login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  token = $("#login-token").value.trim();
+  if (!token) return;
+  $("#login-error").textContent = "";
+  try {
+    machines = await api("GET", "/api/admin/machines");
+    localStorage.setItem(TOKEN_KEY, token);
+    start();
+  } catch (err) {
+    if (token) $("#login-error").textContent = err.message;
+  }
+});
+
+$("#logout").addEventListener("click", () => logout(""));
+
+// ── вкладки ──
+
+document.querySelectorAll("nav button[data-tab]").forEach((b) => b.addEventListener("click", () => openTab(b.dataset.tab)));
+
+function openTab(name) {
+  tab = name;
+  document.querySelectorAll("nav button[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  ["machines", "orders", "stats", "onec", "kaspi"].forEach((t) => $("#tab-" + t).classList.toggle("hidden", t !== name));
+  if (name === "onec") loadOneC();
+  if (name === "orders") loadOrders();
+  if (name === "stats") loadStats();
+  if (name === "kaspi") loadKaspi();
+  if (name === "machines") refreshMachines();
+}
+
+// ── автоматы и ячейки ──
+
+function onlineHtml(m) {
+  const text = m.online ? "на связи" : (m.last_seen_at ? "не на связи с " + when(m.last_seen_at) : "ещё не выходил на связь");
+  return `<span class="dot ${m.online ? "on" : ""}"></span>${esc(text)}`;
+}
+
+function cellOf(m, n) {
+  return m.cells.find((c) => c.number === n) || { number: n, title: "", price: 0, cost: 0, stock: 0, image_url: null, enabled: false };
+}
+
+function photoHtml(c) {
+  const img = c.image_url ? `<img src="${esc(c.image_url)}" alt="">` : pad(c.number);
+  return `${img}<span class="badge">${pad(c.number)}</span>`;
+}
+
+function photoButtons(c) {
+  return `<button type="button" class="btn small" data-action="photo">${c.image_url ? "Заменить фото" : "Загрузить фото"}</button>` +
+    (c.image_url ? `<button type="button" class="btn small danger" data-action="unphoto">Убрать фото</button>` : "");
+}
+
+function cellHtml(m, n) {
+  const c = cellOf(m, n);
+  return `<div class="cell" data-key="${m.id}:${n}" data-mid="${m.id}" data-n="${n}">
+    <div class="photo">${photoHtml(c)}</div>
+    <div class="fields">
+      <input type="text" class="f-title" placeholder="Название товара" maxlength="200" value="${esc(c.title)}">
+      <div class="row2">
+        <label>Цена, ₸<input type="number" class="f-price" min="0" step="1" value="${c.price}"></label>
+        <label>Себестоимость штуки, ₸<input type="number" class="f-cost" min="0" step="1" value="${c.cost || 0}"></label>
+      </div>
+      <div class="row2">
+        <label>Остаток, шт.<div class="stepper"><button type="button" data-action="minus" aria-label="Меньше">−</button><input type="number" class="f-stock ${c.stock === 0 ? "zero" : ""}" min="0" max="999" step="1" value="${c.stock}"><button type="button" data-action="plus" aria-label="Больше">+</button></div></label>
+        <div class="hint f-hint" style="align-self:center">${profitHint(c.price, c.cost || 0, c.enabled)}</div>
+      </div>
+      <div class="row2">
+        <label>Код в 1С<input type="text" class="f-sku" maxlength="64" value="${esc(c.sku || "")}" placeholder="код номенклатуры"></label>
+        <label class="check" style="align-self:end;padding-bottom:8px"><input type="checkbox" class="f-enabled" ${c.enabled ? "checked" : ""}>Продаётся</label>
+      </div>
+      <div class="actions photo-actions">${photoButtons(c)}</div>
+      <div class="actions"><button type="button" class="btn" data-action="save">Сохранить</button><span class="msg"></span></div>
+    </div>
+    <input type="file" class="f-file hidden" accept="image/*">
+  </div>`;
+}
+
+function snapshot(c) {
+  return { title: c.title, price: c.price, cost: c.cost || 0, sku: c.sku || "", stock: c.stock, enabled: c.enabled };
+}
+
+function remember(m) {
+  for (let n = 1; n <= 8; n++) saved[`${m.id}:${n}`] = snapshot(cellOf(m, n));
+}
+
+// Сколько остаётся с одной продажи: минус НДС, комиссия Kaspi, себестоимость и налог (по настройкам в «Статистике»).
+function unitProfit(price, cost) {
+  const vat = fin.vat_enabled ? price * fin.vat_rate / (100 + fin.vat_rate) : 0;
+  let p = price - vat - price * fin.kaspi_fee_rate / 100 - cost;
+  if (fin.tax_mode === "revenue") p -= (price - vat) * fin.tax_rate / 100;
+  else if (fin.tax_mode === "profit") p -= Math.max(p, 0) * fin.tax_rate / 100;
+  return Math.round(p);
+}
+
+function profitHint(price, cost, enabled = true) {
+  if (!price) return enabled ? "Цена 0: товар выдаётся <b>бесплатно</b>, без оплаты Kaspi" : "";
+  if (!cost) return "Укажите себестоимость, чтобы видеть прибыль";
+  const p = unitProfit(price, cost);
+  return `<span class="${p < 0 ? "neg" : ""}">С каждой продажи остаётся <b>${money(p)}</b> (${Math.round(p / price * 100)}% цены) после комиссии Kaspi и налога</span>`;
+}
+
+function renderMachines() {
+  const root = $("#machines-list");
+  if (!machines.length) {
+    root.innerHTML = `<div class="panel empty">Автоматов пока нет. Добавьте первый в форме ниже.</div>`;
+    return;
+  }
+  root.innerHTML = machines.map((m) => `
+    <section class="machine" data-mid="${m.id}">
+      <div class="machine-head">
+        <div class="grow"><h2>${esc(m.name || "Автомат")}</h2><div class="muted">${esc(m.code)}</div></div>
+        <div class="online">${onlineHtml(m)}</div>
+        <button class="btn small" data-action="msettings">Настройки автомата</button>
+        <button class="btn small" data-action="rotate">Новый токен</button>
+      </div>
+      <div class="msettings-slot"></div>
+      <div class="token-slot"></div>
+      ${SHELVES.map((shelf) => `<div class="shelf ${shelf.length > 1 ? "two" : ""}">${shelf.map((n) => cellHtml(m, n)).join("")}</div>`).join("")}
+    </section>`).join("");
+  machines.forEach(remember);
+}
+
+function readCell(el) {
+  return {
+    title: $(".f-title", el).value.trim(),
+    price: Number($(".f-price", el).value),
+    cost: Number($(".f-cost", el).value),
+    sku: $(".f-sku", el).value.trim(),
+    stock: Number($(".f-stock", el).value),
+    enabled: $(".f-enabled", el).checked,
+  };
+}
+
+function isDirty(el) {
+  const s = saved[el.dataset.key];
+  const v = readCell(el);
+  return !s || v.title !== s.title || v.price !== s.price || v.cost !== s.cost || v.sku !== s.sku || v.stock !== s.stock || v.enabled !== s.enabled;
+}
+
+function markDirty(el) {
+  const dirty = isDirty(el);
+  el.classList.toggle("dirty", dirty);
+  $('[data-action="save"]', el).classList.toggle("primary", dirty);
+  $(".f-stock", el).classList.toggle("zero", Number($(".f-stock", el).value) === 0);
+  $(".f-hint", el).innerHTML = profitHint(Number($(".f-price", el).value) || 0, Number($(".f-cost", el).value) || 0, $(".f-enabled", el).checked);
+  cellMsg(el, dirty ? "Есть несохранённые изменения" : "");
+}
+
+function cellMsg(el, text, kind = "") {
+  const m = $(".actions .msg", el);
+  m.textContent = text;
+  m.className = "msg " + kind;
+}
+
+function putMachine(m) {
+  const i = machines.findIndex((x) => x.id === m.id);
+  if (i >= 0) machines[i] = m; else machines.push(m);
+}
+
+function replaceCell(m, n) {
+  const old = document.querySelector(`.cell[data-key="${m.id}:${n}"]`);
+  if (!old) return null;
+  const tmp = document.createElement("div");
+  tmp.innerHTML = cellHtml(m, n);
+  const fresh = tmp.firstElementChild;
+  old.replaceWith(fresh);
+  return fresh;
+}
+
+function updatePhoto(el, m) {
+  const c = cellOf(m, Number(el.dataset.n));
+  $(".photo", el).innerHTML = photoHtml(c);
+  $(".photo-actions", el).innerHTML = photoButtons(c);
+}
+
+async function saveCell(el) {
+  const v = readCell(el);
+  if (!Number.isInteger(v.price) || v.price < 0) return cellMsg(el, "Цена: целое число от 0", "err");
+  if (!Number.isInteger(v.cost) || v.cost < 0) return cellMsg(el, "Себестоимость: целое число от 0", "err");
+  if (!Number.isInteger(v.stock) || v.stock < 0 || v.stock > 999) return cellMsg(el, "Остаток: целое число от 0 до 999", "err");
+  const s = saved[el.dataset.key];
+  const becameFree = v.enabled && v.price === 0 && !(s && s.enabled && s.price === 0);
+  if (becameFree && !confirm(`Ячейка ${pad(Number(el.dataset.n))}: цена 0 — товар будет выдаваться бесплатно, без оплаты. Сохранить?`)) return;
+  cellMsg(el, "Сохраняем…");
+  try {
+    const m = await api("PUT", `/api/admin/machines/${el.dataset.mid}/cells/${el.dataset.n}`, v);
+    putMachine(m);
+    remember(m);
+    const fresh = replaceCell(m, Number(el.dataset.n));
+    if (fresh) cellMsg(fresh, "Сохранено. Автомат обновится за несколько секунд", "ok");
+  } catch (err) {
+    cellMsg(el, err.message, "err");
+  }
+}
+
+async function uploadPhoto(el, file) {
+  if (file.size > 15 * 1024 * 1024) return cellMsg(el, "Файл больше 15 МБ", "err");
+  const form = new FormData();
+  form.append("file", file);
+  cellMsg(el, "Загружаем фото…");
+  try {
+    const m = await api("POST", `/api/admin/machines/${el.dataset.mid}/cells/${el.dataset.n}/image`, form);
+    putMachine(m);
+    updatePhoto(el, m); // поля не трогаем: там могут быть несохранённые правки
+    cellMsg(el, "Фото загружено", "ok");
+  } catch (err) {
+    cellMsg(el, err.message, "err");
+  }
+}
+
+async function removePhoto(el) {
+  if (!confirm("Убрать фото из этой ячейки?")) return;
+  try {
+    const m = await api("DELETE", `/api/admin/machines/${el.dataset.mid}/cells/${el.dataset.n}/image`);
+    putMachine(m);
+    updatePhoto(el, m);
+    cellMsg(el, "Фото убрано", "ok");
+  } catch (err) {
+    cellMsg(el, err.message, "err");
+  }
+}
+
+function tokenBoxHtml(m, title) {
+  return `<div class="token-box">
+    <strong>${esc(title)}</strong>
+    <div class="tok"><input type="text" readonly value="${esc(m.token)}"><button type="button" class="btn small" data-action="copy">Скопировать</button></div>
+    <div class="muted">Введите его на автомате: сервисный режим → «Токен автомата». Токен показывается один раз.</div>
+  </div>`;
+}
+
+$("#machines-list").addEventListener("input", (e) => {
+  const el = e.target.closest(".cell");
+  if (el && !e.target.classList.contains("f-file")) markDirty(el);
+});
+
+$("#machines-list").addEventListener("change", (e) => {
+  const el = e.target.closest(".cell");
+  if (!el) return;
+  if (e.target.classList.contains("f-file")) {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (file) uploadPhoto(el, file);
+  } else {
+    markDirty(el);
+  }
+});
+
+$("#machines-list").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-action]");
+  if (!btn) return;
+  const action = btn.dataset.action;
+  const el = btn.closest(".cell");
+
+  if (action === "minus" || action === "plus") {
+    const input = $(".f-stock", el);
+    const v = Number(input.value) || 0;
+    input.value = Math.max(0, Math.min(999, v + (action === "plus" ? 1 : -1)));
+    markDirty(el);
+  } else if (action === "save") {
+    saveCell(el);
+  } else if (action === "photo") {
+    $(".f-file", el).click();
+  } else if (action === "unphoto") {
+    removePhoto(el);
+  } else if (action === "copy") {
+    copyToken(btn);
+  } else if (action === "msettings") {
+    const section = btn.closest(".machine");
+    const slot = $(".msettings-slot", section);
+    if (slot.innerHTML) { slot.innerHTML = ""; return; }
+    const m = machines.find((x) => x.id === Number(section.dataset.mid));
+    slot.innerHTML = `<form class="msettings">
+      <label>Название<input type="text" name="name" maxlength="200" value="${esc(m.name)}" placeholder="Офис, 2 этаж"></label>
+      <label>Телефон помощи на экране<input type="tel" name="support_phone" maxlength="32" value="${esc(m.support_phone || "")}" placeholder="+7 700 000 00 00"></label>
+      <label>Постоянные расходы в месяц, ₸<input type="number" name="monthly_cost" min="0" step="1" value="${m.monthly_cost || 0}"></label>
+      <label>Новый PIN сервисного режима<input type="password" name="service_pin" inputmode="numeric" autocomplete="new-password" maxlength="8" placeholder="4–8 цифр, пусто — не менять"></label>
+      <div class="muted" style="grid-column:1/-1">
+        PIN: ${m.pin_set ? "<b>задан здесь</b>. Автомат получит новый за несколько секунд, старый перестанет подходить." : "не задан здесь — на автомате действует PIN, введённый на месте (по умолчанию 0000)."}
+        ${m.pin_set ? `<button type="button" class="btn small" data-action="clearpin">Снять PIN</button>` : ""}
+        <br>Расходы — аренда места, интернет, электричество: в статистике делятся по дням и вычитаются из прибыли.
+      </div>
+      <button class="btn primary" type="submit">Сохранить</button>
+    </form>`;
+  } else if (action === "clearpin") {
+    const section = btn.closest(".machine");
+    if (!confirm("Снять PIN, заданный в админке? На автомате снова будет действовать местный PIN (по умолчанию 0000).")) return;
+    try {
+      const m = await api("PUT", `/api/admin/machines/${section.dataset.mid}`, { service_pin: "" });
+      putMachine(m);
+      $(".msettings-slot", section).innerHTML = "";
+      toast("PIN снят");
+    } catch (err) {
+      toast(err.message, true);
+    }
+  } else if (action === "rotate") {
+    const section = btn.closest(".machine");
+    if (!confirm("Выдать автомату новый токен? Старый перестанет работать, автомат уйдёт в офлайн, пока вы не введёте новый токен на нём.")) return;
+    try {
+      const m = await api("POST", `/api/admin/machines/${section.dataset.mid}/rotate-token`);
+      putMachine(m);
+      $(".token-slot", section).innerHTML = tokenBoxHtml(m, "Новый токен автомата");
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+});
+
+function copyToken(btn) {
+  const input = btn.parentElement.querySelector("input");
+  input.select();
+  const done = () => toast("Токен скопирован");
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(input.value).then(done, () => document.execCommand("copy") && done());
+  } else if (document.execCommand("copy")) {
+    done();
+  } else {
+    toast("Скопируйте вручную: текст уже выделен");
+  }
+}
+
+$("#machines-list").addEventListener("submit", async (e) => {
+  if (!e.target.classList.contains("msettings")) return;
+  e.preventDefault();
+  const section = e.target.closest(".machine");
+  const cost = Number(e.target.monthly_cost.value);
+  if (!Number.isInteger(cost) || cost < 0) return toast("Расходы: целое число от 0", true);
+  const pin = e.target.service_pin.value.trim();
+  if (pin && !/^\d{4,8}$/.test(pin)) return toast("PIN: от 4 до 8 цифр", true);
+  const body = { name: e.target.name.value.trim(), monthly_cost: cost, support_phone: e.target.support_phone.value.trim() };
+  if (pin) body.service_pin = pin;
+  try {
+    const m = await api("PUT", `/api/admin/machines/${section.dataset.mid}`, body);
+    putMachine(m);
+    $(".machine-head h2", section).textContent = m.name || "Автомат";
+    $(".msettings-slot", section).innerHTML = "";
+    toast(pin ? "Сохранено. Новый PIN дойдёт до автомата за несколько секунд" : "Сохранено");
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+
+$("#add-result").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-action=copy]");
+  if (btn) copyToken(btn);
+});
+
+$("#add-machine").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const code = form.code.value.trim();
+  const name = form.name.value.trim();
+  if (!code) return;
+  try {
+    const m = await api("POST", "/api/admin/machines", { code, name });
+    putMachine(m);
+    renderMachines();
+    form.reset();
+    $("#add-result").innerHTML = tokenBoxHtml(m, `Автомат ${m.code} добавлен. Его токен:`);
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+
+async function refreshMachines() {
+  try {
+    const fresh = await api("GET", "/api/admin/machines");
+    const sameSet = fresh.length === machines.length && fresh.every((m) => machines.some((x) => x.id === m.id));
+    if (!sameSet || !document.querySelector(".machine")) {
+      if (document.querySelector(".cell.dirty")) return; // не затираем несохранённые правки
+      machines = fresh;
+      renderMachines();
+      return;
+    }
+    for (const m of fresh) {
+      putMachine(m);
+      const section = document.querySelector(`.machine[data-mid="${m.id}"]`);
+      if (section) $(".online", section).innerHTML = onlineHtml(m);
+      for (let n = 1; n <= 8; n++) {
+        const el = document.querySelector(`.cell[data-key="${m.id}:${n}"]`);
+        // Обновляем только нетронутые ячейки: остаток меняется при каждой продаже.
+        if (!el || el.classList.contains("dirty") || el.contains(document.activeElement)) continue;
+        saved[`${m.id}:${n}`] = snapshot(cellOf(m, n));
+        const msg = $(".actions .msg", el).textContent;
+        const kind = $(".actions .msg", el).className;
+        const nel = replaceCell(m, n);
+        if (nel && msg) { $(".actions .msg", nel).textContent = msg; $(".actions .msg", nel).className = kind; }
+      }
+    }
+  } catch (err) {
+    if (err.message !== "Неверный токен") toast(err.message, true);
+  }
+}
+
+// ── заказы ──
+
+document.querySelectorAll("#orders-mode button").forEach((b) => b.addEventListener("click", () => {
+  ordersMode = b.dataset.mode;
+  document.querySelectorAll("#orders-mode button").forEach((x) => x.classList.toggle("active", x === b));
+  loadOrders();
+}));
+$("#orders-refresh").addEventListener("click", () => loadOrders());
+
+function machineCode(id) {
+  const m = machines.find((x) => x.id === id);
+  return m ? (m.name || m.code) : "#" + id;
+}
+
+$("#orders-search").addEventListener("submit", (e) => {
+  e.preventDefault();
+  ordersQuery = e.target.q.value.trim();
+  $("#orders-search-clear").classList.toggle("hidden", !ordersQuery);
+  loadOrders();
+});
+$("#orders-search-clear").addEventListener("click", () => {
+  ordersQuery = "";
+  $("#orders-search").reset();
+  $("#orders-search-clear").classList.add("hidden");
+  loadOrders();
+});
+
+async function loadOrders() {
+  try {
+    const q = ordersQuery ? "?limit=200&q=" + encodeURIComponent(ordersQuery)
+      : ordersMode === "problems" ? "?problems=true&limit=200" : "?limit=200";
+    const list = await api("GET", "/api/admin/orders" + q);
+    renderOrders(list);
+    $("#orders-updated").textContent = "обновлено в " + new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    if (ordersMode === "problems" && !ordersQuery) setProblemCount(list.length);
+  } catch (err) {
+    if (err.message !== "Неверный токен") toast(err.message, true);
+  }
+}
+
+function renderOrders(list) {
+  const root = $("#orders-list");
+  if (!list.length) {
+    root.innerHTML = `<div class="panel empty">${ordersQuery ? "Ничего не нашлось. Номер заказа — 8 символов с экрана автомата, номер операции — из Kaspi Pay." : ordersMode === "problems" ? "Проблемных заказов нет." : "Заказов пока нет."}</div>`;
+    return;
+  }
+  root.innerHTML = `<table>
+    <thead><tr><th>Время</th><th>Автомат</th><th>Товар</th><th>Сумма</th><th>Статус</th></tr></thead>
+    <tbody>${list.map(orderRow).join("")}</tbody></table>`;
+}
+
+const shownOrders = {};
+
+function orderRow(o) {
+  shownOrders[o.id] = o;
+  const [label, kind] = STATUS[o.status] || [o.status, "info"];
+  const actionable = o.status === "needs_review" || o.status === "refund_failed";
+  const refundBtn = o.refundable ? `<button class="btn small danger" data-order="${o.id}" data-do="refund">Вернуть деньги</button>` : "";
+  let actions = "";
+  if (actionable) {
+    // «Товар выдан»: для спорной выдачи, или чтобы отменить неудавшийся возврат за уже выданный товар.
+    const doneBtn = o.status === "needs_review" ? "Товар выдан" : (o.dispensed_at ? "Оставить как выдан" : "");
+    actions = `<div class="order-actions">
+      <button class="btn small" data-order="${o.id}" data-do="recheck">Проверить оплату</button>
+      ${refundBtn}
+      ${doneBtn ? `<button class="btn small" data-order="${o.id}" data-do="done">${doneBtn}</button>` : ""}
+      <button class="btn small" data-order="${o.id}" data-do="refunded">Деньги вернули сами</button>
+    </div>`;
+  } else if (refundBtn) {
+    actions = `<div class="order-actions">${refundBtn}</div>`;
+  }
+  const times = [
+    o.paid_at ? "оплачен " + when(o.paid_at) : "",
+    o.dispensed_at ? "выдан " + when(o.dispensed_at) : "",
+    o.refunded_at ? "деньги вернули " + when(o.refunded_at) : "",
+    o.kaspi_op_id ? "операция Kaspi " + o.kaspi_op_id : "",
+  ].filter(Boolean).join(" · ");
+  return `<tr>
+    <td data-label="Время">${when(o.created_at)}</td>
+    <td data-label="Автомат">${esc(machineCode(o.machine_id))}</td>
+    <td data-label="Товар">${pad(o.cell)} · ${esc(o.title || "Ячейка " + o.cell)}</td>
+    <td data-label="Сумма">${o.amount === 0 && !o.kaspi_op_id ? "бесплатно" : money(o.amount)}</td>
+    <td data-label="Статус"><span class="chip ${kind}">${esc(label)}</span>
+      <div class="note">Заказ ${esc(o.number || o.id.slice(0, 8).toUpperCase())}${o.note ? " · " + esc(o.note) : ""}</div>
+      ${times ? `<div class="note">${esc(times)}</div>` : ""}${actions}</td>
+  </tr>`;
+}
+
+$("#orders-list").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-do]");
+  if (!btn) return;
+  const id = btn.dataset.order;
+  const what = btn.dataset.do;
+  try {
+    if (what === "recheck") {
+      const r = await api("POST", `/api/admin/orders/${id}/recheck`);
+      toast(r.checked ? "Kaspi ответил: " + (r.order.kaspi_status || "—") : "Kaspi сейчас не отвечает", !r.checked);
+    } else if (what === "refund") {
+      const answer = await askRefund(shownOrders[id]);
+      if (answer === null) return;
+      const r = await api("POST", `/api/admin/orders/${id}/refund`, answer);
+      toast(r.refunded ? "Деньги возвращены покупателю на Kaspi" : "Возврат не прошёл, подробности в заказе", !r.refunded);
+    } else if (what === "done" || what === "refunded") {
+      const text = what === "done"
+        ? "Отметить, что покупатель получил товар? Деньги никуда не двигаются."
+        : "Отметить, что деньги уже вернули вручную? Сервер сам ничего не возвращает.";
+      if (!confirm(text)) return;
+      await api("POST", `/api/admin/orders/${id}/resolve`, { status: what, note: "через админку" });
+      toast("Заказ закрыт");
+    }
+  } catch (err) {
+    toast(err.message, true);
+  }
+  loadOrders();
+  updateProblemCount();
+});
+
+function askRefund(o) {
+  const dlg = $("#refund-dlg");
+  const form = $("#refund-form");
+  form.reset();
+  $("#refund-info").innerHTML = `<div><b>${money(o.amount)}</b> · ${pad(o.cell)} · ${esc(o.title || "Ячейка " + o.cell)}</div>
+    <div class="muted">Заказ ${esc(o.number)} · ${esc(machineCode(o.machine_id))} · ${when(o.paid_at)}${o.kaspi_op_id ? " · операция Kaspi " + esc(o.kaspi_op_id) : ""}</div>`;
+  const warn = $("#refund-warn");
+  warn.textContent = o.dispensed_at ? "Товар уже выдан. Остаток в ячейке не изменится, а себестоимость попадёт в потери. Деньги вернутся на счёт покупателя в Kaspi, отменить возврат нельзя." : "Деньги вернутся на счёт покупателя в Kaspi. Отменить возврат нельзя.";
+  warn.classList.remove("hidden");
+  $("#refund-ok").textContent = "Вернуть " + money(o.amount);
+  dlg.returnValue = "";
+  dlg.showModal();
+  setTimeout(() => form.reason.focus(), 0);
+  return new Promise((resolve) => {
+    dlg.addEventListener("close", () => {
+      const result = dlg.returnValue === "ok" ? { reason: form.reason.value.trim(), password: form.password.value } : null;
+      form.password.value = ""; // пароль не храним: спрашиваем при каждом возврате
+      resolve(result);
+    }, { once: true });
+  });
+}
+
+function setProblemCount(n) {
+  const el = $("#problem-count");
+  el.textContent = n;
+  el.classList.toggle("hidden", !n);
+}
+
+async function updateProblemCount() {
+  try {
+    const list = await api("GET", "/api/admin/orders?problems=true&limit=500");
+    setProblemCount(list.length);
+  } catch (err) { /* покажется при следующей попытке */ }
+}
+
+// ── статистика ──
+
+let period = "7";
+const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const shortDate = (iso) => { const [, m, d] = iso.split("-"); return `${Number(d)}.${m}`; };
+const longDate = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("ru-RU", { weekday: "short", day: "numeric", month: "long" });
+const pct = (x) => x === null || x === undefined ? "—" : String(x).replace(".", ",") + "%";
+
+function periodDates(p) {
+  const today = new Date();
+  const d = (y, m, day) => new Date(y, m, day);
+  const y = today.getFullYear(), m = today.getMonth(), t = today.getDate();
+  switch (p) {
+    case "today": return [today, today];
+    case "yesterday": return [d(y, m, t - 1), d(y, m, t - 1)];
+    case "30": return [d(y, m, t - 29), today];
+    case "month": return [d(y, m, 1), today];
+    case "prev": return [d(y, m - 1, 1), d(y, m, 0)];
+    default: return [d(y, m, t - 6), today];
+  }
+}
+
+function setPeriod(p) {
+  period = p;
+  document.querySelectorAll("#period button").forEach((b) => b.classList.toggle("active", b.dataset.p === p));
+  if (p !== "custom") {
+    const [a, b] = periodDates(p);
+    $("#st-from").value = isoDate(a);
+    $("#st-to").value = isoDate(b);
+  }
+}
+
+document.querySelectorAll("#period button").forEach((b) => b.addEventListener("click", () => { setPeriod(b.dataset.p); loadStats(); }));
+["#st-from", "#st-to"].forEach((sel) => $(sel).addEventListener("change", () => { setPeriod("custom"); loadStats(); }));
+$("#st-machine").addEventListener("change", () => loadStats());
+
+function statsQuery() {
+  const p = new URLSearchParams({ date_from: $("#st-from").value, date_to: $("#st-to").value });
+  if ($("#st-machine").value) p.set("machine_id", $("#st-machine").value);
+  return p.toString();
+}
+
+function fillMachineSelect() {
+  const sel = $("#st-machine");
+  const cur = sel.value;
+  sel.innerHTML = `<option value="">Все автоматы</option>` + machines.map((m) => `<option value="${m.id}">${esc(m.name || m.code)}</option>`).join("");
+  sel.value = machines.some((m) => String(m.id) === cur) ? cur : "";
+}
+
+async function loadStats() {
+  if (!$("#st-from").value) setPeriod(period);
+  fillMachineSelect();
+  try {
+    const [st, low] = await Promise.all([
+      api("GET", "/api/admin/stats?" + statsQuery()),
+      api("GET", "/api/admin/low-stock?threshold=2"),
+    ]);
+    fin = st.settings;
+    renderStats(st);
+    renderLow(low);
+    fillFinForm();
+  } catch (err) {
+    if (err.message !== "Неверный токен") toast(err.message, true);
+  }
+}
+
+function kpi(label, value, sub, neg = false) {
+  return `<div class="kpi"><div class="label">${label}</div><div class="value ${neg ? "neg" : ""}">${value}</div><div class="sub">${sub}</div></div>`;
+}
+
+function taxLabel(s) {
+  if (s.tax_mode === "revenue") return `Налог ${pct(s.tax_rate)} от дохода`;
+  if (s.tax_mode === "profit") return `Налог ${pct(s.tax_rate)} от прибыли`;
+  return "Налог не считается";
+}
+
+function renderStats(st) {
+  const t = st.totals, s = st.settings;
+  const alerts = [];
+  if (t.unresolved) alerts.push(`<div class="alert bad">${t.unresolved} ${plural(t.unresolved, "заказ ждёт", "заказа ждут", "заказов ждут")} решения на ${money(t.unresolved_amount)}. Они не входят в выручку. <button class="btn small" data-goto="orders">Открыть</button></div>`);
+  if (t.cost_missing) alerts.push(`<div class="alert warn2">У ${t.cost_missing} ${plural(t.cost_missing, "продажи", "продаж", "продаж")} не была указана себестоимость — прибыль завышена. Укажите её в ячейках на вкладке «Автоматы»: новые продажи посчитаются верно.</div>`);
+  $("#st-alerts").innerHTML = alerts.join("");
+
+  $("#st-kpis").innerHTML = [
+    kpi("Выручка", money(t.revenue), `${t.sales} ${plural(t.sales, "продажа", "продажи", "продаж")} · средний чек ${money(t.avg_check)}${t.free ? ` · ещё ${t.free} бесплатно` : ""}`),
+    kpi("Чистая прибыль", money(t.net_profit), "после себестоимости, комиссии и налога", t.net_profit < 0),
+    kpi("Оплатили QR", t.qr_created ? pct(t.conversion) : "—", `${t.paid} из ${t.qr_created} показанных QR`),
+    kpi("Возвраты", money(t.refunds_amount), `${t.refunds} ${plural(t.refunds, "возврат", "возврата", "возвратов")}${t.losses ? " · потери товара " + money(t.losses) : ""}`),
+  ].join("");
+
+  renderPL(t, s);
+  renderDays(st.by_day);
+  renderHours(st.by_hour);
+
+  $("#st-products").innerHTML = st.by_product.length ? `<table>
+    <thead><tr><th>Товар</th><th class="num">Продано</th><th class="num">Выручка</th><th class="num">Себестоимость</th><th class="num">Валовая прибыль</th><th class="num">Маржа</th><th class="num">Возвраты</th></tr></thead>
+    <tbody>${st.by_product.map((p) => `<tr>
+      <td data-label="Товар">${esc(p.title)}</td><td class="num" data-label="Продано">${p.sales} шт.${p.free ? ` + ${p.free} беспл.` : ""}</td>
+      <td class="num" data-label="Выручка">${money(p.revenue)}</td><td class="num" data-label="Себестоимость">${money(p.cogs + p.free_cost)}${p.cost_missing ? " *" : ""}</td>
+      <td class="num" data-label="Валовая прибыль">${money(p.gross_profit)}</td><td class="num" data-label="Маржа">${pct(p.margin)}</td>
+      <td class="num" data-label="Возвраты">${p.refunds || "—"}</td></tr>`).join("")}</tbody></table>
+    <div class="muted" style="margin-top:8px">Валовая прибыль — выручка минус НДС, комиссия Kaspi, себестоимость и потери; без налога и постоянных расходов.${st.by_product.some((p) => p.cost_missing) ? " * — у части продаж себестоимость не указана." : ""}</div>`
+    : `<div class="empty">За период продаж нет.</div>`;
+
+  $("#st-machines").innerHTML = st.by_machine.length ? `<table>
+    <thead><tr><th>Автомат</th><th class="num">Продано</th><th class="num">Выручка</th><th class="num">Валовая прибыль</th><th class="num">Возвраты</th></tr></thead>
+    <tbody>${st.by_machine.map((m) => `<tr><td data-label="Автомат">${esc(m.name)}</td><td class="num" data-label="Продано">${m.sales} шт.</td>
+      <td class="num" data-label="Выручка">${money(m.revenue)}</td><td class="num" data-label="Валовая прибыль">${money(m.gross_profit)}</td>
+      <td class="num" data-label="Возвраты">${m.refunds ? m.refunds + " · " + money(m.refunds_amount) : "—"}</td></tr>`).join("")}</tbody></table>`
+    : `<div class="empty">Нет автоматов.</div>`;
+}
+
+function plural(n, one, few, many) {
+  const a = Math.abs(n) % 100, b = a % 10;
+  if (a > 10 && a < 20) return many;
+  if (b === 1) return one;
+  if (b >= 2 && b <= 4) return few;
+  return many;
+}
+
+function renderPL(t, s) {
+  const base = Math.max(t.revenue, 1);
+  const row = (label, value, kind = "", total = false) => {
+    const w = Math.min(100, Math.abs(value) / base * 100);
+    return `<div class="pl-row ${total ? "total" : ""}"><span>${label}</span><span class="num">${value < 0 || kind === "minus" ? "− " : ""}${money(Math.abs(value))}</span>
+      <div class="pl-bar ${kind === "minus" ? "" : value < 0 ? "neg" : "pos"}"><div style="width:${w}%"></div></div></div>`;
+  };
+  const rows = [row("Выручка", t.revenue)];
+  if (s.vat_enabled) rows.push(row(`НДС ${pct(s.vat_rate)} (входит в цену)`, t.vat, "minus"));
+  rows.push(row(`Комиссия Kaspi ${pct(s.kaspi_fee_rate)}`, t.kaspi_fee, "minus"));
+  rows.push(row("Себестоимость проданного", t.cogs, "minus"));
+  if (t.losses) rows.push(row("Потери: вернули деньги за выданный товар", t.losses, "minus"));
+  if (t.free) rows.push(row(`Бесплатная выдача: ${t.free} шт. по себестоимости`, t.free_cost, "minus"));
+  if (t.fixed_costs) rows.push(row("Постоянные расходы точек", t.fixed_costs, "minus"));
+  rows.push(row(taxLabel(s), t.tax, "minus"));
+  rows.push(row("Чистая прибыль", t.net_profit, "", true));
+  $("#st-pl").innerHTML = rows.join("") +
+    `<div class="muted" style="margin-top:8px">${t.margin !== null ? "Маржа до налога и постоянных расходов: " + pct(t.margin) + ". " : ""}Ставки — в блоке «Налоги и комиссии» внизу.</div>`;
+}
+
+function niceMax(v) {
+  if (v <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const k of [1, 2, 2.5, 5, 10]) if (k * p >= v) return k * p;
+  return 10 * p;
+}
+
+const compact = (v) => v >= 1e6 ? (v / 1e6).toLocaleString("ru-RU", { maximumFractionDigits: 1 }) + " млн"
+  : v >= 10000 ? (v / 1000).toLocaleString("ru-RU", { maximumFractionDigits: 1 }) + " тыс" : v.toLocaleString("ru-RU");
+
+// Столбики: одна серия, без легенды; подсказка при наведении.
+function barChart(el, items, opts) {
+  // Ширина в пикселях экрана: тогда подписи не мельчают на телефоне.
+  const W = Math.max(300, Math.round(el.clientWidth) || 640), H = opts.height || 220, L = 52, R = 8, T = 10, B = 26;
+  const n = items.length;
+  const max = niceMax(Math.max(...items.map((x) => x.value), 0));
+  const slot = (W - L - R) / Math.max(n, 1);
+  const bw = Math.max(2, Math.min(24, slot - 2));
+  const y = (v) => T + (H - T - B) * (1 - v / max);
+  const ticks = opts.integer && max % 2 ? [0, max] : [0, max / 2, max];
+  const every = Math.max(1, Math.ceil(n / Math.min(opts.maxLabels || 10, Math.floor((W - L) / 44))));
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label)}">`;
+  for (const tv of ticks) {
+    svg += `<line class="gridline" x1="${L}" x2="${W - R}" y1="${y(tv)}" y2="${y(tv)}"/>`;
+    svg += `<text x="${L - 6}" y="${y(tv) + 4}" text-anchor="end">${compact(tv)}</text>`;
+  }
+  items.forEach((it, i) => {
+    const cx = L + slot * i + slot / 2;
+    const h = H - B - y(it.value);
+    if (it.value > 0) {
+      const top = y(it.value), r = Math.min(4, h, bw / 2), x0 = cx - bw / 2, x1 = cx + bw / 2, base = H - B;
+      svg += `<path class="bar" data-i="${i}" d="M${x0},${base}V${top + r}Q${x0},${top} ${x0 + r},${top}H${x1 - r}Q${x1},${top} ${x1},${top + r}V${base}Z"/>`;
+    }
+    svg += `<rect class="hit" data-i="${i}" x="${L + slot * i}" y="${T}" width="${slot}" height="${H - T - B}"/>`;
+    if (i % every === 0) svg += `<text x="${cx}" y="${H - 8}" text-anchor="middle">${esc(it.label)}</text>`;
+  });
+  svg += `<line class="gridline" x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" style="stroke:#C9CFD9"/></svg>`;
+  el.innerHTML = svg;
+  const tip = $("#tip");
+  const svgEl = el.querySelector("svg");
+  svgEl.addEventListener("mousemove", (e) => {
+    const hit = e.target.closest(".hit");
+    svgEl.querySelectorAll(".bar.hl").forEach((b) => b.classList.remove("hl"));
+    if (!hit) { tip.classList.add("hidden"); return; }
+    const i = Number(hit.dataset.i);
+    const bar = svgEl.querySelector(`.bar[data-i="${i}"]`);
+    if (bar) bar.classList.add("hl");
+    tip.innerHTML = opts.tip(items[i]);
+    tip.classList.remove("hidden");
+    const x = Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+    tip.style.left = x + "px";
+    tip.style.top = (e.clientY - tip.offsetHeight - 12) + "px";
+  });
+  svgEl.addEventListener("mouseleave", () => { tip.classList.add("hidden"); svgEl.querySelectorAll(".bar.hl").forEach((b) => b.classList.remove("hl")); });
+}
+
+function renderDays(days) {
+  barChart($("#ch-days"), days.map((d) => ({ ...d, value: d.revenue, label: shortDate(d.date) })), {
+    label: "Выручка по дням",
+    maxLabels: 10,
+    tip: (d) => `<b>${esc(longDate(d.date))}</b><br>Выручка ${money(d.revenue)} · ${d.sales} шт.<br>Валовая прибыль ${money(d.gross_profit)}${d.refunds ? `<br>Возвраты: ${d.refunds}` : ""}`,
+  });
+  $("#st-days-table").innerHTML = `<table><thead><tr><th>День</th><th class="num">Продано</th><th class="num">Выручка</th><th class="num">Валовая прибыль</th><th class="num">Возвраты</th></tr></thead>
+    <tbody>${days.slice().reverse().map((d) => `<tr><td data-label="День">${esc(longDate(d.date))}</td><td class="num" data-label="Продано">${d.sales}</td>
+      <td class="num" data-label="Выручка">${money(d.revenue)}</td><td class="num" data-label="Валовая прибыль">${money(d.gross_profit)}</td>
+      <td class="num" data-label="Возвраты">${d.refunds || "—"}</td></tr>`).join("")}</tbody></table>`;
+}
+
+function renderHours(hours) {
+  barChart($("#ch-hours"), hours.map((h) => ({ ...h, value: h.sales, label: String(h.hour) })), {
+    label: "Продажи по часам", height: 180, maxLabels: 12, integer: true,
+    tip: (h) => `<b>${pad(h.hour)}:00–${pad(h.hour)}:59</b><br>${h.sales} шт. · ${money(h.revenue)}`,
+  });
+}
+
+function renderLow(list) {
+  $("#st-low").innerHTML = list.length ? `<table><tbody>${list.map((c) => `<tr>
+      <td data-label="Ячейка"><span class="chip ${c.stock === 0 ? "bad" : "wait"}">${c.stock === 0 ? "закончился" : "осталось " + c.stock}</span></td>
+      <td data-label="Товар">${pad(c.number)} · ${esc(c.title || "без названия")}<div class="note">${esc(c.machine)}</div></td></tr>`).join("")}</tbody></table>`
+    : `<div class="empty">Во всех продаваемых ячейках больше 2 штук.</div>`;
+}
+
+$("#st-alerts").addEventListener("click", (e) => { if (e.target.dataset.goto) openTab(e.target.dataset.goto); });
+
+$("#st-csv").addEventListener("click", async () => {
+  try {
+    const res = await fetch("/api/admin/orders.csv?" + statsQuery(), { headers: { "X-Admin-Token": token } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Ошибка " + res.status);
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `icvend_${$("#st-from").value}_${$("#st-to").value}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+
+function fillFinForm() {
+  const f = $("#fin-form");
+  if (f.contains(document.activeElement)) return;
+  f.tax_mode.value = fin.tax_mode;
+  f.tax_rate.value = fin.tax_rate;
+  f.vat_enabled.checked = fin.vat_enabled;
+  f.vat_rate.value = fin.vat_rate;
+  f.kaspi_fee_rate.value = fin.kaspi_fee_rate;
+}
+
+$("#fin-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const body = {
+    tax_mode: f.tax_mode.value, tax_rate: Number(f.tax_rate.value), vat_enabled: f.vat_enabled.checked,
+    vat_rate: Number(f.vat_rate.value), kaspi_fee_rate: Number(f.kaspi_fee_rate.value),
+  };
+  try {
+    fin = await api("PUT", "/api/admin/finance", body);
+    $("#fin-msg").textContent = "Сохранено, статистика пересчитана";
+    $("#fin-msg").className = "msg ok";
+    document.activeElement.blur();
+    loadStats();
+  } catch (err) {
+    $("#fin-msg").textContent = err.message;
+    $("#fin-msg").className = "msg err";
+  }
+});
+
+// ── 1С ──
+
+const ONEC_TYPES = { sale: "продажа", refund: "возврат", stock: "остаток", stock_snapshot: "все остатки" };
+
+async function loadOneC() {
+  try {
+    renderOneC(await api("GET", "/api/admin/onec"));
+  } catch (err) {
+    if (err.message !== "Неверный токен") toast(err.message, true);
+  }
+}
+
+function onecMsg(text, kind = "") {
+  $("#onec-msg").textContent = text;
+  $("#onec-msg").className = "msg " + kind;
+}
+
+function renderOneC(st) {
+  const box = $("#onec-status");
+  if (!st.enabled) {
+    box.className = "status-line wait";
+    box.textContent = "Обмен выключен. События не копятся.";
+  } else if (st.error) {
+    box.className = "status-line bad";
+    box.textContent = `1С не принимает: ${st.error}. В очереди ${st.pending}. Следующая попытка ${when(st.next_try_at)}.`;
+  } else {
+    box.className = "status-line ok";
+    box.textContent = `Обмен включён (${st.mode}). В очереди ${st.pending}` + (st.last_sent_at ? `, последнее событие принято ${when(st.last_sent_at)}` : "") + ".";
+  }
+  const cnt = $("#onec-count");
+  cnt.textContent = st.pending;
+  cnt.classList.toggle("hidden", !(st.enabled && st.error));
+
+  const f = $("#onec-form");
+  if (!f.contains(document.activeElement)) {
+    f.enabled.checked = st.enabled;
+    f.mode.value = st.mode;
+    f.url.value = st.url;
+    f.username.value = st.username;
+    f.password.value = "";
+    f.password.placeholder = st.password_set ? "задан, оставьте пустым" : "";
+  }
+  togglePull(st);
+
+  const ex = $("#onec-export");
+  if (!ex.date_from.value) {
+    const [a, b] = periodDates("30");
+    ex.date_from.value = isoDate(a);
+    ex.date_to.value = isoDate(b);
+  }
+
+  $("#onec-events").innerHTML = st.recent.length ? `<table>
+    <thead><tr><th>№</th><th>Время</th><th>Событие</th><th>Статус</th></tr></thead>
+    <tbody>${st.recent.map((e) => `<tr>
+      <td data-label="№">${e.seq}</td>
+      <td data-label="Время">${when(e.created_at)}</td>
+      <td data-label="Событие">${esc(ONEC_TYPES[e.type] || e.type)}<div class="note">${esc(e.summary)}</div></td>
+      <td data-label="Статус">${e.sent_at ? `<span class="chip ok">принято ${when(e.sent_at)}</span>`
+        : e.error ? `<span class="chip bad">ошибка, попыток ${e.attempts}</span><div class="note">${esc(e.error)}</div>`
+        : `<span class="chip wait">в очереди</span>`}</td></tr>`).join("")}</tbody></table>`
+    : `<div class="empty">Событий пока нет.</div>`;
+}
+
+function togglePull(st) {
+  const pull = $("#onec-form").mode.value === "pull";
+  $("#onec-push-fields").classList.toggle("hidden", pull);
+  const box = $("#onec-pull-fields");
+  box.classList.toggle("hidden", !pull);
+  if (pull && st && st.pull_token) {
+    box.innerHTML = `<strong>Для программиста 1С</strong>
+      <div class="muted" style="margin-top:6px">Адрес: GET ${esc(location.origin)}/api/onec/events?after=&lt;последний seq&gt;</div>
+      <div class="tok"><input type="text" readonly value="${esc(st.pull_token)}"><button type="button" class="btn small" data-action="copy">Скопировать токен</button></div>
+      <div class="muted">Заголовок X-OneC-Token. <button type="button" class="btn small" id="onec-rotate">Новый токен</button></div>`;
+  } else if (pull) {
+    box.innerHTML = `<div class="muted">Сохраните настройки — появится токен для 1С.</div>`;
+  }
+}
+
+$("#onec-form").addEventListener("change", (e) => { if (e.target.name === "mode") togglePull(null); });
+
+$("#onec-pull-fields").addEventListener("click", async (e) => {
+  if (e.target.dataset.action === "copy") copyToken(e.target);
+  if (e.target.id === "onec-rotate") {
+    if (!confirm("Выдать 1С новый токен? Старый перестанет работать.")) return;
+    try { renderOneC(await api("POST", "/api/admin/onec/rotate-pull-token")); } catch (err) { toast(err.message, true); }
+  }
+});
+
+$("#onec-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const body = { enabled: f.enabled.checked, mode: f.mode.value || "push", url: f.url.value.trim(), username: f.username.value.trim() };
+  if (f.password.value) body.password = f.password.value;
+  if (body.enabled && body.mode === "push" && !body.url) return onecMsg("Укажите адрес HTTP-сервиса 1С", "err");
+  onecMsg("Сохраняем…");
+  try {
+    document.activeElement.blur();
+    renderOneC(await api("PUT", "/api/admin/onec", body));
+    onecMsg("Сохранено", "ok");
+  } catch (err) {
+    onecMsg(err.message, "err");
+  }
+});
+
+$("#onec-test").addEventListener("click", async () => {
+  onecMsg("Отправляем тестовое событие…");
+  try {
+    const r = await api("POST", "/api/admin/onec/test");
+    onecMsg(r.detail, r.ok ? "ok" : "err");
+  } catch (err) {
+    onecMsg(err.message, "err");
+  }
+});
+
+$("#onec-retry").addEventListener("click", async () => {
+  try {
+    const r = await api("POST", "/api/admin/onec/retry");
+    renderOneC(r);
+    toast(r.sent ? `Принято событий: ${r.sent}` : (r.error ? "1С пока не принимает" : "Отправлять нечего"), !r.sent && !!r.error);
+  } catch (err) { toast(err.message, true); }
+});
+
+$("#onec-snapshot").addEventListener("click", async () => {
+  try {
+    const r = await api("POST", "/api/admin/onec/snapshot");
+    toast(`В очередь добавлены остатки автоматов: ${r.added}`);
+    loadOneC();
+  } catch (err) { toast(err.message, true); }
+});
+
+$("#onec-export").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const r = await api("POST", "/api/admin/onec/export", { date_from: e.target.date_from.value, date_to: e.target.date_to.value });
+    toast(r.added ? `В очередь добавлено событий: ${r.added}` : "Всё за этот период уже в очереди или отправлено");
+    loadOneC();
+  } catch (err) { toast(err.message, true); }
+});
+
+// ── Kaspi ──
+
+async function loadKaspi() {
+  const box = $("#kaspi-status");
+  box.className = "status-line wait";
+  box.textContent = "Проверяем связь с Kaspi…";
+  try {
+    const s = await api("GET", "/api/admin/kaspi/status");
+    if (!s.connected) {
+      box.className = "status-line bad";
+      box.textContent = "Кассир не подключён. Оплата на автоматах не работает.";
+    } else if (s.active === true) {
+      box.className = "status-line ok";
+      box.textContent = "Подключён: " + (s.org_name || "кассир") + (s.since ? ", вход " + when(s.since) : "");
+    } else if (s.active === false) {
+      box.className = "status-line bad";
+      box.textContent = "Сессия кассира больше не действует. Войдите заново ниже.";
+    } else {
+      box.className = "status-line wait";
+      box.textContent = "Не удалось проверить: " + (s.error || "Kaspi не ответил");
+    }
+  } catch (err) {
+    box.className = "status-line bad";
+    box.textContent = err.message;
+  }
+}
+
+$("#kaspi-check").addEventListener("click", loadKaspi);
+
+function kaspiMsg(text, kind = "") {
+  const m = $("#kaspi-msg");
+  m.textContent = text;
+  m.className = "msg " + kind;
+}
+
+$("#kaspi-phone").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const phone = e.target.phone.value.replace(/\D/g, "");
+  kaspiMsg("Отправляем SMS…");
+  try {
+    const r = await api("POST", "/api/admin/kaspi/login/start", { phone });
+    kaspiProcessId = r.process_id;
+    $("#kaspi-phone").classList.add("hidden");
+    $("#kaspi-otp").classList.remove("hidden");
+    $("#kaspi-otp").otp.focus();
+    kaspiMsg("SMS отправлено на номер кассира");
+  } catch (err) {
+    kaspiMsg(err.message, "err");
+  }
+});
+
+$("#kaspi-otp").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const otp = e.target.otp.value.trim();
+  kaspiMsg("Проверяем код…");
+  try {
+    const r = await api("POST", "/api/admin/kaspi/login/verify", { process_id: kaspiProcessId, otp });
+    kaspiMsg("Кассир подключён: " + (r.org_name || ""), "ok");
+    resetKaspiForm();
+    loadKaspi();
+  } catch (err) {
+    kaspiMsg(err.message, "err");
+  }
+});
+
+function resetKaspiForm() {
+  kaspiProcessId = null;
+  $("#kaspi-phone").reset();
+  $("#kaspi-otp").reset();
+  $("#kaspi-otp").classList.add("hidden");
+  $("#kaspi-phone").classList.remove("hidden");
+}
+
+$("#kaspi-back").addEventListener("click", () => { resetKaspiForm(); kaspiMsg(""); });
+
+// ── запуск ──
+
+let timer = null;
+
+async function loadFinance() {
+  try { fin = await api("GET", "/api/admin/finance"); } catch (err) { /* останутся значения по умолчанию */ }
+}
+
+async function start() {
+  await loadFinance();
+  showApp(true);
+  renderMachines();
+  openTab("machines");
+  updateProblemCount();
+  clearInterval(timer);
+  timer = setInterval(() => {
+    if (!token || document.hidden) return;
+    if (tab === "machines") refreshMachines();
+    if (tab === "orders") loadOrders(); else updateProblemCount();
+    if (tab === "stats" && period !== "prev" && !document.querySelector("#tab-stats :focus")) loadStats();
+    if (tab === "onec" && !document.querySelector("#tab-onec :focus")) loadOneC();
+  }, 15000);
+}
+
+window.addEventListener("beforeunload", (e) => {
+  if (document.querySelector(".cell.dirty")) { e.preventDefault(); e.returnValue = ""; }
+});
+
+(async function init() {
+  if (!token) return showApp(false);
+  try {
+    machines = await api("GET", "/api/admin/machines");
+    start();
+  } catch (err) {
+    if (token) { showApp(false); $("#login-error").textContent = err.message; }
+  }
+})();
+</script>
+</body>
+</html>

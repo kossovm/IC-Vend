@@ -18,9 +18,24 @@ class Config(context: Context) {
         get() = prefs.getString(KEY_TOKEN, "") ?: ""
         set(value) = prefs.edit().putString(KEY_TOKEN, value.trim()).apply()
 
+    /** PIN, заданный на самом автомате. Действует, пока в админке не задан свой. */
     var pin: String
         get() = prefs.getString(KEY_PIN, DEFAULT_PIN) ?: DEFAULT_PIN
         set(value) = prefs.edit().putString(KEY_PIN, value.trim()).apply()
+
+    /** PIN из админки: соль и SHA-256(соль + PIN). Хранится, чтобы вход работал и без связи. */
+    var serverPinSalt: String?
+        get() = prefs.getString(KEY_PIN_SALT, null)
+        set(value) = prefs.edit().putString(KEY_PIN_SALT, value).apply()
+
+    var serverPinHash: String?
+        get() = prefs.getString(KEY_PIN_HASH, null)
+        set(value) = prefs.edit().putString(KEY_PIN_HASH, value).apply()
+
+    /** auto — тёмная тема с 20:00 до 7:00; day; night. */
+    var themeMode: String
+        get() = prefs.getString(KEY_THEME, "auto") ?: "auto"
+        set(value) = prefs.edit().putString(KEY_THEME, value).apply()
 
     var serialPath: String
         get() = prefs.getString(KEY_SERIAL, DEFAULT_SERIAL) ?: DEFAULT_SERIAL
@@ -63,6 +78,9 @@ class Config(context: Context) {
         private const val KEY_URL = "server_url"
         private const val KEY_TOKEN = "token"
         private const val KEY_PIN = "pin"
+        private const val KEY_PIN_SALT = "server_pin_salt"
+        private const val KEY_PIN_HASH = "server_pin_hash"
+        private const val KEY_THEME = "theme_mode"
         private const val KEY_SERIAL = "serial_path"
         private const val KEY_J_ORDER = "journal_order"
         private const val KEY_J_CELL = "journal_cell"

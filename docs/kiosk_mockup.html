@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IC Vending — макет приложения автомата (7", 600×1024)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  /* ── страница макета ── */
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #E9ECF1; color: #262C3A; font: 14px/1.45 Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .page { max-width: 1240px; margin: 0 auto; padding: 24px 20px 40px; display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: start; }
+  @media (max-width: 980px) { .page { grid-template-columns: 1fr; } }
+  .side { display: grid; gap: 14px; }
+  .panel { background: #fff; border: 1px solid #DDE2EA; border-radius: 16px; padding: 16px; }
+  .panel h1 { font-size: 19px; margin: 0 0 4px; font-weight: 700; }
+  .panel h2 { font-size: 14px; margin: 0 0 10px; font-weight: 700; }
+  .panel p { margin: 0; color: #6B7385; font-size: 13px; }
+  .grid-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .pbtn { border: 1px solid #DDE2EA; background: #F7F8FA; border-radius: 10px; padding: 8px 10px; text-align: left; cursor: pointer; font: inherit; font-size: 13px; color: #262C3A; }
+  .pbtn:hover { border-color: #7684A7; }
+  .pbtn.on { background: #4E7A1C; border-color: #4E7A1C; color: #fff; font-weight: 500; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .notes { margin: 0; padding-left: 18px; color: #4A5163; font-size: 13px; display: grid; gap: 6px; }
+  .notes b { color: #262C3A; font-weight: 500; }
+
+  /* ── устройство ── */
+  .device { background: #1C1F26; border-radius: 30px; padding: 14px 14px 18px; border: 3px solid #2B3039; }
+  .device-top { display: flex; justify-content: space-between; color: #8A93A6; font-size: 11px; padding: 0 6px 8px; }
+  .viewport { overflow: hidden; border-radius: 14px; position: relative; }
+  .screen { width: 600px; height: 1024px; transform-origin: top left; position: absolute; top: 0; left: 0; overflow: hidden;
+            display: flex; flex-direction: column; font-family: Roboto, system-ui, sans-serif; user-select: none; }
+
+  /* ── тема дня (цвета приложения IC Group) ── */
+  .screen { --bg: #F4F6F9; --surface: #FFFFFF; --line: #E1E5EC; --text: #262C3A; --soft: #6B7385;
+            --green: #8DC73F; --green-ink: #4E7A1C; --price: #5E8F24; --blue: #7684A7; --blue-ink: #4F5B7A;
+            --red: #E3242C; --amber-bg: #FFF1D6; --amber: #8A5A00; --chip: #EEF1F5; --shade: rgba(255,255,255,.72); }
+  .screen.night { --bg: #0F1218; --surface: #181C24; --line: #272C37; --text: #E9ECF2; --soft: #98A1B3;
+                  --green: #8DC73F; --green-ink: #8DC73F; --price: #A6D86A; --blue: #8E9BBD; --blue-ink: #B4BED6;
+                  --red: #E3242C; --amber-bg: #3A2E12; --amber: #F2C46B; --chip: #232833; --shade: rgba(15,18,24,.78); }
+  .screen { background: var(--bg); color: var(--text); }
+
+  /* общие элементы экрана */
+  .bar { display: flex; align-items: center; gap: 16px; padding: 18px 20px 12px; }
+  .logo { width: 66px; height: 64px; flex: none; }
+  .logo img { width: 100%; height: 100%; object-fit: contain; }
+  .night .logo img { filter: brightness(1.15); }
+  .t-title { font-size: 28px; font-weight: 700; line-height: 1.15; }
+  .t-sub { font-size: 16px; color: var(--soft); }
+  .grow { flex: 1; min-width: 0; }
+  .lang { display: flex; background: var(--chip); border-radius: 14px; padding: 4px; }
+  .lang button { border: 0; background: none; color: var(--soft); font: 500 15px Roboto, sans-serif; padding: 9px 12px; border-radius: 10px; cursor: pointer; }
+  .lang button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .badge { width: 32px; height: 32px; border-radius: 50%; background: var(--red); color: #fff; font-weight: 700; font-size: 14px;
+           display: flex; align-items: center; justify-content: center; flex: none; }
+  .badge.l { width: 44px; height: 44px; font-size: 18px; }
+  .kaspi { background: #F14635; color: #fff; font-weight: 700; font-size: 14px; padding: 6px 12px; border-radius: 20px; }
+  .btn { border: 1.5px solid var(--line); background: var(--surface); color: var(--blue-ink); font: 500 20px Roboto, sans-serif;
+         height: 64px; border-radius: 16px; width: 100%; cursor: pointer; }
+  .btn.primary { background: var(--green-ink); border-color: var(--green-ink); color: #fff; }
+  .night .btn.primary { color: #10140B; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
+  .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 40px; }
+  .big-title { font-size: 34px; font-weight: 700; line-height: 1.2; }
+  .big-sub { font-size: 22px; color: var(--soft); line-height: 1.35; margin-top: 12px; }
+  .circle { width: 140px; height: 140px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 80px; font-weight: 700; margin-bottom: 32px; }
+  .order-no { margin-top: 26px; padding: 16px 24px; border-radius: 16px; background: var(--surface); border: 1px dashed var(--line); }
+  .order-no small { display: block; color: var(--soft); font-size: 16px; }
+  .order-no b { font: 700 34px "Roboto Mono", ui-monospace, Consolas, monospace; letter-spacing: 2px; }
+  .foot { display: flex; justify-content: space-between; gap: 12px; padding: 12px 20px 16px; color: var(--soft); font-size: 14px; border-top: 1px solid var(--line); }
+
+  /* витрина */
+  .shelves { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 14px; min-height: 0; }
+  .shelf { flex: 1; display: flex; gap: 12px; min-height: 0; }
+  .cell { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 12px; background: var(--surface);
+          border: 1px solid var(--line); border-radius: 20px; cursor: pointer; position: relative; transition: transform .08s; }
+  .cell:active { transform: scale(.985); }
+  .cell.out { opacity: .5; cursor: default; }
+  .photo { height: 100%; aspect-ratio: 1; border-radius: 14px; background: var(--bg); position: relative; overflow: hidden; flex: none; }
+  .photo svg { width: 100%; height: 100%; display: block; }
+  .photo .badge { position: absolute; top: 6px; left: 6px; }
+  .c-name { font-size: 20px; font-weight: 500; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .c-price { font-size: 26px; font-weight: 700; color: var(--price); margin-top: 6px; white-space: nowrap; }
+  .c-out { font-size: 16px; color: var(--soft); margin-top: 6px; }
+  .shelf.two .cell { gap: 10px; }
+  .shelf.two .photo { height: auto; width: 112px; align-self: center; }
+  .chip-low { display: inline-block; margin-top: 6px; background: var(--amber-bg); color: var(--amber); font-size: 13px; font-weight: 500; padding: 3px 9px; border-radius: 10px; }
+  .banner { margin: 0 16px 10px; padding: 12px 16px; border-radius: 14px; background: var(--red); color: #fff; font-size: 16px; display: flex; gap: 10px; align-items: center; }
+
+  /* оплата */
+  .sum { margin: 4px 20px 0; padding: 14px; display: flex; align-items: center; gap: 16px; }
+  .sum .photo { width: 84px; height: 84px; }
+  .qr-wrap { margin: 18px auto 0; width: 440px; height: 440px; background: #fff; border-radius: 24px; padding: 14px; border: 1px solid var(--line); position: relative; }
+  .qr-wrap svg { width: 100%; height: 100%; display: block; }
+  .qr-logo { position: absolute; left: 50%; top: 50%; width: 22%; height: 22%; transform: translate(-50%,-50%); background: #fff; border-radius: 12px;
+             display: flex; align-items: center; justify-content: center; padding: 2.2%; }
+  .qr-logo img { width: 100%; height: 100%; object-fit: contain; }
+  .scanned-veil { position: absolute; inset: 0; border-radius: 24px; background: var(--shade); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--text); font-size: 22px; font-weight: 500; }
+  .status { margin-top: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 22px; font-weight: 500; }
+  .pulse { width: 12px; height: 12px; border-radius: 50%; background: #F14635; animation: pulse 1.4s ease-in-out infinite; }
+  .pulse.ok { background: var(--green); }
+  @keyframes pulse { 50% { opacity: .3; transform: scale(.75); } }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 20px 0; }
+  .step { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 8px; font-size: 15px; color: var(--soft); text-align: center; line-height: 1.3; }
+  .step b { display: block; color: var(--text); font-size: 18px; }
+  .step.done { border-color: var(--green); color: var(--text); }
+  .timer { margin: 16px 20px 0; }
+  .timer .lbl { display: flex; justify-content: space-between; font-size: 16px; color: var(--soft); }
+  .timer .lbl b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .track { height: 8px; border-radius: 4px; background: var(--chip); margin-top: 6px; overflow: hidden; }
+  .track div { height: 100%; background: var(--green); border-radius: 4px; transition: width .9s linear; }
+  .track.warn div { background: #F14635; }
+
+  /* выдача */
+  .spin-wrap { width: 200px; height: 200px; position: relative; margin-bottom: 34px; }
+  .spin-wrap .ring { position: absolute; inset: 0; border-radius: 50%; border: 8px solid var(--chip); border-top-color: var(--green); animation: spin 1s linear infinite; }
+  .spin-wrap .photo { position: absolute; inset: 30px; height: auto; border-radius: 50%; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .paid { display: inline-flex; align-items: center; gap: 8px; background: var(--chip); color: var(--green-ink); font-weight: 500; font-size: 18px; padding: 8px 16px; border-radius: 20px; margin-bottom: 26px; }
+
+  /* готово: подсказка про окошко PUSH */
+  .push-hint { margin-top: 30px; padding: 18px; display: flex; align-items: center; gap: 18px; text-align: left; width: 100%; }
+  .push-hint svg { width: 120px; height: 130px; flex: none; }
+  .push-hint b { font-size: 20px; }
+  .push-hint p { margin: 6px 0 0; color: var(--soft); font-size: 17px; }
+  .blink { animation: blink 1.2s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  .countdown { margin-top: 18px; color: var(--soft); font-size: 17px; }
+
+  /* заставка */
+  .idle { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 70px 40px 60px; cursor: pointer; }
+  .idle .clock { font-size: 22px; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .idle .logo-big { width: 200px; height: 194px; }
+  .idle .logo-big img { width: 100%; height: 100%; object-fit: contain; }
+  .idle .hero { width: 420px; padding: 18px; display: flex; gap: 18px; align-items: center; text-align: left; }
+  .idle .hero .photo { width: 120px; height: 120px; }
+  .tap { font-size: 26px; font-weight: 500; animation: breathe 2.4s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: .45; } }
+
+  /* сервис */
+  .svc { flex: 1; overflow: hidden; padding: 0 18px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .svc-status { padding: 14px 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; font-size: 16px; }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--green); margin-right: 8px; }
+  .dot.bad { background: var(--red); }
+  .svc-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
+  .svc-row .photo { width: 52px; height: 52px; border-radius: 10px; }
+  .svc-row .grow b { font-size: 16px; font-weight: 500; }
+  .svc-row .grow div { font-size: 14px; color: var(--soft); }
+  .mini { border: 1.5px solid var(--line); background: var(--surface); color: var(--text); font: 500 18px Roboto, sans-serif; height: 44px; min-width: 44px; border-radius: 12px; cursor: pointer; padding: 0 12px; }
+  .stock { min-width: 34px; text-align: center; font-size: 18px; font-weight: 700; }
+  .stock.zero { color: var(--red); }
+  .pin { flex: 1; display: flex; align-items: center; justify-content: center; }
+  .pin-card { width: 400px; padding: 28px; text-align: center; }
+  .pin-dots { font-size: 34px; letter-spacing: 10px; margin: 12px 0 18px; min-height: 44px; }
+  .keys { display: grid; grid-template-columns: repeat(3, 92px); gap: 14px; justify-content: center; }
+  .key { height: 92px; border-radius: 50%; border: 0; background: var(--chip); color: var(--text); font: 500 30px Roboto, sans-serif; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div>
+    <div class="device">
+      <div class="device-top"><span>Android 7.1 · 7" · 600×1024</span><span id="dev-clock"></span></div>
+      <div class="viewport" id="viewport"><div class="screen" id="screen"></div></div>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="panel">
+      <h1>IC Vending — макет экрана автомата</h1>
+      <p>Нарисован в размере реального экрана 600×1024. Стиль, шрифт, красные номера ячеек и шапка — как в текущем приложении. По карточкам внутри экрана можно нажимать.</p>
+    </div>
+
+    <div class="panel">
+      <h2>Экраны</h2>
+      <div class="grid-btns" id="nav"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Тема</h2>
+      <div class="row" id="themes"></div>
+      <p style="margin-top:8px" id="theme-note"></p>
+      <h2 style="margin-top:14px">Масштаб</h2>
+      <div class="row" id="zooms"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Что делает покупатель и автомат</h2>
+      <div class="grid-btns" id="sim"></div>
+      <p style="margin-top:8px">Эти кнопки — только для макета: так видно, как экран реагирует на события.</p>
+    </div>
+
+    <div class="panel">
+      <h2>Что нового по сравнению с текущим приложением</h2>
+      <ul class="notes">
+        <li><b>Ночная тема.</b> С 20:00 до 7:00 экран сам становится тёмным и не слепит в полутёмном холле. Можно закрепить день или ночь.</li>
+        <li><b>ҚАЗ / РУС / ENG.</b> Переключатель в шапке, через минуту без касаний язык возвращается к русскому.</li>
+        <li><b>Оплата по шагам.</b> Три шага, полоса времени, отдельное состояние «Отсканировано — подтвердите в Kaspi».</li>
+        <li><b>Подсказка про окошко PUSH</b> на экране «Заберите товар» и автовозврат на витрину.</li>
+        <li><b>Мало / нет в наличии</b> прямо на карточке.</li>
+        <li><b>Честные экраны сбоев:</b> возврат денег при ошибке мотора, номер заказа, если выдачу не удалось подтвердить, «время вышло».</li>
+        <li><b>Заставка</b> через минуту без касаний: логотип, время и товары по очереди.</li>
+      </ul>
+    </div>
+
+    <div class="panel">
+      <h2>Что из макета администратора не взяли и почему</h2>
+      <ul class="notes">
+        <li><b>10 ячеек → 8.</b> В шкафу 8 пружин: 01 и 02 широкие, ниже по две. Экран повторяет полки.</li>
+        <li><b>«Датчик: товар выпал».</b> Датчика выпадения в шкафу нет: плата сообщает только, что мотор сделал оборот.</li>
+        <li><b>Чек ОФД с QR.</b> Фискального чека пока нет: для него нужна онлайн-касса. Покупатель видит чек об оплате в Kaspi.kz.</li>
+        <li><b>Перевод названий товаров.</b> Названия показываются так, как их ввели в админке. Поля ҚАЗ/ENG можно добавить отдельно.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const LOGO = "data:image/png;base64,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";
+
+const PRODUCTS = [
+  { n: 1, name: "Вода 0,5 л", price: 300, stock: 6, art: "bottle" },
+  { n: 2, name: "Сок яблочный 0,33 л", price: 450, stock: 4, art: "juice" },
+  { n: 3, name: "Батончик", price: 350, stock: 7, art: "bar" },
+  { n: 4, name: "Орешки 50 г", price: 500, stock: 2, art: "nuts" },
+  { n: 5, name: "Чипсы", price: 600, stock: 0, art: "chips" },
+  { n: 6, name: "Жвачка", price: 200, stock: 10, art: "gum" },
+  { n: 7, name: "Кабель USB\u2011C", price: 1500, stock: 2, art: "cable" },
+  { n: 8, name: "Салфетки", price: 250, stock: 7, art: "wipes" },
+];
+const SHELVES = [[1], [2], [3, 4], [5, 6], [7, 8]];
+
+const T = {
+  ru: {
+    choose: "Выберите товар", payBy: "Оплата по Kaspi QR", out: "Нет в наличии", low: (n) => `Осталось ${n} шт.`,
+    receipt: "Чек об оплате — в приложении Kaspi.kz", help: "Помощь",
+    offline: "Нет связи с сервером. Покупка временно недоступна",
+    waitPay: "Ждём оплату", scanned: "Подтвердите оплату в приложении Kaspi", scannedShort: "QR отсканирован",
+    s1: "Откройте", s1b: "Kaspi.kz", s2: "Наведите", s2b: "камеру на QR", s3: "Подтвердите", s3b: "оплату",
+    left: "Осталось", cancel: "Отмена", checking: "Проверяем оплату…",
+    paid: "Оплачено", dispensing: "Выдаём товар…", dispensingSub: "Пружина крутится, это займёт несколько секунд",
+    take: "Заберите товар", pushB: "Окошко PUSH под витриной", pushP: "Толкните его и достаньте покупку", thanks: "Спасибо за покупку!",
+    back: (s) => `Вернёмся на витрину через ${s} с`, more: "Купить ещё",
+    refundT: "Товар не выдан", refundS: "Деньги вернутся на ваш счёт Kaspi автоматически. Обычно это занимает несколько минут.",
+    helpT: "Нужна помощь администратора", helpS: "Не удалось подтвердить выдачу. Если товар не выпал, назовите номер заказа администратору.",
+    orderNo: "Номер заказа", expT: "Время оплаты вышло", expS: "Если вы успели оплатить, деньги вернутся автоматически.",
+    other: "Выбрать товар", downT: "Автомат временно не работает", downS: "Нет связи с сервером. Оплата недоступна, попробуйте чуть позже.",
+    tap: "Коснитесь экрана, чтобы выбрать товар", cell: "Ячейка",
+  },
+  kz: {
+    choose: "Тауарды таңдаңыз", payBy: "Kaspi QR арқылы төлеу", out: "Таусылды", low: (n) => `${n} дана қалды`,
+    receipt: "Төлем чегі — Kaspi.kz қосымшасында", help: "Көмек",
+    offline: "Сервермен байланыс жоқ. Сатып алу уақытша қолжетімсіз",
+    waitPay: "Төлемді күтудеміз", scanned: "Kaspi қосымшасында төлемді растаңыз", scannedShort: "QR сканерленді",
+    s1: "Ашыңыз", s1b: "Kaspi.kz", s2: "Камераны", s2b: "QR-ға бағыттаңыз", s3: "Растаңыз", s3b: "төлемді",
+    left: "Қалған уақыт", cancel: "Бас тарту", checking: "Төлемді тексеріп жатырмыз…",
+    paid: "Төленді", dispensing: "Тауар берілуде…", dispensingSub: "Спираль айналып жатыр, бірнеше секунд күтіңіз",
+    take: "Тауарды алыңыз", pushB: "Витрина астындағы PUSH есігі", pushP: "Оны итеріп, тауарды алыңыз", thanks: "Сатып алғаныңызға рақмет!",
+    back: (s) => `${s} с кейін витринаға ораламыз`, more: "Тағы сатып алу",
+    refundT: "Тауар берілмеді", refundS: "Ақша Kaspi шотыңызға автоматты түрде қайтарылады. Әдетте бұл бірнеше минутқа созылады.",
+    helpT: "Әкімшінің көмегі қажет", helpS: "Тауардың берілгенін растау мүмкін болмады. Тауар түспесе, тапсырыс нөмірін әкімшіге айтыңыз.",
+    orderNo: "Тапсырыс нөмірі", expT: "Төлеу уақыты аяқталды", expS: "Егер төлеп үлгерсеңіз, ақша автоматты түрде қайтарылады.",
+    other: "Тауар таңдау", downT: "Автомат уақытша жұмыс істемейді", downS: "Сервермен байланыс жоқ. Төлеу қолжетімсіз, сәл кейінірек көріңіз.",
+    tap: "Тауар таңдау үшін экранды түртіңіз", cell: "Ұяшық",
+  },
+  en: {
+    choose: "Choose an item", payBy: "Pay with Kaspi QR", out: "Sold out", low: (n) => `Only ${n} left`,
+    receipt: "Your receipt is in the Kaspi.kz app", help: "Help",
+    offline: "No connection to the server. Purchases are paused",
+    waitPay: "Waiting for payment", scanned: "Confirm the payment in the Kaspi app", scannedShort: "QR scanned",
+    s1: "Open", s1b: "Kaspi.kz", s2: "Point", s2b: "the camera at QR", s3: "Confirm", s3b: "the payment",
+    left: "Time left", cancel: "Cancel", checking: "Checking the payment…",
+    paid: "Paid", dispensing: "Dispensing…", dispensingSub: "The coil is turning, this takes a few seconds",
+    take: "Take your item", pushB: "PUSH flap below the window", pushP: "Push it and take your purchase", thanks: "Thank you for your purchase!",
+    back: (s) => `Back to the menu in ${s} s`, more: "Buy another",
+    refundT: "Item not dispensed", refundS: "Your money will be returned to your Kaspi account automatically, usually within a few minutes.",
+    helpT: "Please call the attendant", helpS: "We couldn't confirm the item was dispensed. If nothing came out, tell the attendant your order number.",
+    orderNo: "Order number", expT: "Payment time is up", expS: "If you managed to pay, the money will be returned automatically.",
+    other: "Choose an item", downT: "Temporarily out of service", downS: "No connection to the server. Payment is unavailable, please try again later.",
+    tap: "Touch the screen to choose an item", cell: "Cell",
+  },
+};
+
+const SCREENS = [
+  ["catalog", "1. Витрина"], ["pay", "2. Оплата Kaspi QR"], ["scanned", "2а. QR отсканирован"], ["dispensing", "3. Выдача"],
+  ["done", "4. Заберите товар"], ["refund", "5. Ошибка мотора, возврат"], ["help", "6. Выдача не подтверждена"],
+  ["expired", "7. Время вышло"], ["offline", "8. Нет связи"], ["idle", "9. Заставка"], ["pin", "10. Вход техника"], ["service", "11. Сервис-меню"],
+];
+
+const state = { screen: "catalog", theme: "auto", lang: "ru", cell: 3, scanned: false, total: 180, left: 167, back: 6, zoom: 0.7, pin: "", idleIdx: 0 };
+let tick = null;
+
+const $ = (s) => document.querySelector(s);
+const pad = (n) => String(n).padStart(2, "0");
+const money = (n) => n.toLocaleString("ru-RU").replace(/ /g, " ") + " ₸";
+const t = () => T[state.lang];
+const prod = (n) => PRODUCTS.find((p) => p.n === n);
+const isNight = () => state.theme === "night" || (state.theme === "auto" && (new Date().getHours() >= 20 || new Date().getHours() < 7));
+
+// ── картинки товаров (вместо фото, которые загрузят в админке) ──
+function art(kind) {
+  const bg = { bottle: "#E3F0FB", juice: "#FFF4D6", bar: "#FBE7E3", nuts: "#FCEBD9", chips: "#FFF6CC", gum: "#E5F5DF", cable: "#ECEEF3", wipes: "#E6F3F7" }[kind];
+  const body = {
+    bottle: `<rect x="44" y="14" width="12" height="10" rx="2" fill="#3C6FB0"/><path d="M41 24h18l4 12v46a6 6 0 0 1-6 6H43a6 6 0 0 1-6-6V36z" fill="#9CC8EE"/><rect x="37" y="46" width="26" height="18" fill="#3C6FB0"/><rect x="41" y="51" width="18" height="3" rx="1.5" fill="#fff"/>`,
+    juice: `<path d="M34 26l6-10h20l6 10v58a4 4 0 0 1-4 4H38a4 4 0 0 1-4-4z" fill="#F6C343"/><rect x="34" y="44" width="32" height="22" fill="#fff"/><circle cx="50" cy="55" r="7" fill="#8DC73F"/><rect x="54" y="8" width="3" height="14" fill="#E26A2C"/>`,
+    bar: `<rect x="18" y="38" width="64" height="26" rx="4" fill="#B6412F"/><path d="M18 38l-6 4v18l6 4zM82 38l6 4v18l-6 4z" fill="#8F2E21"/><rect x="34" y="45" width="32" height="12" rx="6" fill="#F3D27A"/>`,
+    nuts: `<path d="M30 20h40l4 64H26z" fill="#E98B3A"/><rect x="30" y="16" width="40" height="8" rx="2" fill="#C96E22"/><ellipse cx="44" cy="58" rx="7" ry="9" fill="#F7D9A8"/><ellipse cx="57" cy="62" rx="7" ry="9" fill="#F2C98A"/>`,
+    chips: `<path d="M28 18c8 4 36 4 44 0l-4 66c-8 4-28 4-36 0z" fill="#F4C430"/><circle cx="50" cy="52" r="12" fill="#E05A2B"/><path d="M42 50q8-8 16 0" stroke="#fff" stroke-width="3" fill="none"/>`,
+    gum: `<rect x="22" y="34" width="56" height="34" rx="6" fill="#4FA34A"/><rect x="22" y="44" width="56" height="12" fill="#BFE5B4"/><rect x="28" y="28" width="44" height="8" rx="3" fill="#3B8A37"/>`,
+    cable: `<path d="M24 66c0-24 52-24 52-36" stroke="#4F5B7A" stroke-width="6" fill="none" stroke-linecap="round"/><rect x="14" y="62" width="20" height="16" rx="4" fill="#7684A7"/><rect x="66" y="16" width="20" height="16" rx="4" fill="#7684A7"/><rect x="19" y="74" width="10" height="7" rx="2" fill="#C7CEDC"/><rect x="71" y="12" width="10" height="7" rx="2" fill="#C7CEDC"/>`,
+    wipes: `<rect x="18" y="34" width="64" height="38" rx="10" fill="#5AB3D1"/><rect x="34" y="30" width="32" height="12" rx="6" fill="#2F7E9C"/><path d="M40 52c6-6 14-6 20 0" stroke="#fff" stroke-width="3" fill="none"/>`,
+  }[kind];
+  return `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${bg}"/>${body}</svg>`;
+}
+
+function photo(p, badge = true) {
+  return `<div class="photo">${art(p.art)}${badge ? `<span class="badge">${pad(p.n)}</span>` : ""}</div>`;
+}
+
+// ── QR (декоративный, только для макета) ──
+function qr(seed) {
+  const N = 29; let h = 2166136261;
+  for (const ch of seed) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  const finder = (r, c) => (r < 7 && c < 7) || (r < 7 && c >= N - 7) || (r >= N - 7 && c < 7);
+  const fpix = (r, c) => { const a = r >= N - 7 ? r - (N - 7) : r, b = c >= N - 7 ? c - (N - 7) : c; return a === 0 || a === 6 || b === 0 || b === 6 || (a >= 2 && a <= 4 && b >= 2 && b <= 4); };
+  let out = "";
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    let dark;
+    if (finder(r, c)) dark = fpix(r, c);
+    else if (r >= 11 && r <= 17 && c >= 11 && c <= 17) dark = false;
+    else { h ^= r * 31 + c * 17; h = Math.imul(h, 16777619); dark = ((h >>> 0) % 100) < 47; }
+    if (dark) out += `<rect x="${c}" y="${r}" width="1.02" height="1.02"/>`;
+  }
+  return `<svg viewBox="-1 -1 ${N + 2} ${N + 2}" shape-rendering="crispEdges" fill="#111"><rect x="-1" y="-1" width="${N + 2}" height="${N + 2}" fill="#fff"/>${out}</svg>`;
+}
+
+// ── части экрана ──
+function header(sub = true) {
+  return `<div class="bar">
+    <div class="logo" data-go="pin" title="Долгое нажатие — сервисный режим"><img src="${LOGO}" alt="IC Group"></div>
+    <div class="grow"><div class="t-title">${t().choose}</div>${sub ? `<div class="t-sub">${t().payBy}</div>` : ""}</div>
+    <div class="lang">${["kz", "ru", "en"].map((l) => `<button data-lang="${l}" class="${state.lang === l ? "on" : ""}">${{ kz: "ҚАЗ", ru: "РУС", en: "ENG" }[l]}</button>`).join("")}</div>
+  </div>`;
+}
+
+function smallHeader(right = "") {
+  return `<div class="bar" style="padding-bottom:6px"><div class="logo" style="width:48px;height:46px"><img src="${LOGO}" alt="IC Group"></div><div class="grow"></div>${right}</div>`;
+}
+
+function footer() {
+  return `<div class="foot"><span>${t().receipt}</span><span>${t().help}: +7 700 000 00 00</span></div>`;
+}
+
+function catalog(offline = false) {
+  const cells = SHELVES.map((shelf) => `<div class="shelf ${shelf.length > 1 ? "two" : ""}">${shelf.map((n) => {
+    const p = prod(n), out = p.stock === 0;
+    return `<div class="cell ${out || offline ? "out" : ""}" ${out || offline ? "" : `data-buy="${n}"`}>
+      ${photo(p)}
+      <div class="grow"><div class="c-name">${p.name}</div>
+        ${out ? `<div class="c-out">${t().out}</div>` : `<div class="c-price">${money(p.price)}</div>${p.stock <= 2 ? `<span class="chip-low">${t().low(p.stock)}</span>` : ""}`}
+      </div></div>`;
+  }).join("")}</div>`).join("");
+  return header() + (offline ? `<div class="banner">⚠ ${t().offline}</div>` : "") + `<div class="shelves">${cells}</div>` + footer();
+}
+
+function pay() {
+  const p = prod(state.cell), frac = state.left / state.total;
+  const scanned = state.scanned;
+  return smallHeader(`<span class="kaspi">Kaspi QR</span>`) + `
+    <div class="card sum">${photo(p)}<div class="grow" style="text-align:left"><div style="font-size:22px;font-weight:500">${p.name}</div><div class="t-sub">${t().cell} ${pad(p.n)}</div></div>
+      <div style="font-size:34px;font-weight:700;color:var(--price);white-space:nowrap">${money(p.price)}</div></div>
+    <div class="qr-wrap">${qr("order-" + p.n)}<div class="qr-logo"><img src="${LOGO}" alt="IC Group"></div>
+      ${scanned ? `<div class="scanned-veil"><div class="circle" style="width:84px;height:84px;font-size:46px;margin:0;background:var(--green)">✓</div>${t().scannedShort}</div>` : ""}</div>
+    <div class="status"><span class="pulse ${scanned ? "ok" : ""}"></span>${state.left > 0 ? (scanned ? t().scanned : t().waitPay) : t().checking}</div>
+    <div class="steps">
+      <div class="step done"><b>1</b>${t().s1} ${t().s1b}</div>
+      <div class="step ${scanned ? "done" : ""}"><b>2</b>${t().s2} ${t().s2b}</div>
+      <div class="step"><b>3</b>${t().s3} ${t().s3b}</div>
+    </div>
+    <div class="timer"><div class="lbl"><span>${t().left}</span><b>${Math.floor(state.left / 60)}:${pad(state.left % 60)}</b></div>
+      <div class="track ${frac < 0.2 ? "warn" : ""}"><div style="width:${Math.max(0, frac * 100)}%"></div></div></div>
+    <div style="text-align:center;color:var(--soft);font-size:16px;margin-top:14px">${t().receipt}</div>
+    <div style="flex:1"></div>
+    <div style="padding:0 20px 20px"><button class="btn" data-go="catalog">${t().cancel}</button></div>`;
+}
+
+function dispensing() {
+  const p = prod(state.cell);
+  return smallHeader() + `<div class="center">
+    <div class="paid">✓ ${t().paid} · ${money(p.price)}</div>
+    <div class="spin-wrap"><div class="ring"></div>${photo(p, false)}</div>
+    <div class="big-title">${t().dispensing}</div><div class="big-sub">${p.name}<br>${t().dispensingSub}</div></div>`;
+}
+
+function done() {
+  return smallHeader() + `<div class="center">
+    <div class="circle" style="background:var(--green)">✓</div>
+    <div class="big-title">${t().take}</div><div class="big-sub">${t().thanks}</div>
+    <div class="card push-hint">
+      <svg viewBox="0 0 120 130" aria-hidden="true">
+        <rect x="4" y="4" width="112" height="122" rx="10" fill="var(--chip)" stroke="var(--line)" stroke-width="2"/>
+        <rect x="26" y="12" width="68" height="56" rx="6" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
+        <rect x="10" y="76" width="16" height="26" rx="3" fill="var(--blue)"/>
+        <rect x="58" y="84" width="40" height="30" rx="4" fill="var(--green)" class="blink"/>
+        <text x="78" y="103" text-anchor="middle" font-size="11" font-weight="700" fill="#fff" font-family="Roboto, sans-serif">PUSH</text>
+        <path d="M32 89h18m-6-6 6 6-6 6" stroke="var(--text)" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div><b>${t().pushB}</b><p>${t().pushP}</p><p>${t().receipt}</p></div>
+    </div>
+    <div class="countdown">${t().back(state.back)}</div>
+  </div><div style="padding:0 20px 20px"><button class="btn primary" data-go="catalog">${t().more}</button></div>`;
+}
+
+function message(kind, title, text, withOrder) {
+  const color = { info: "var(--blue)", bad: "var(--red)" }[kind];
+  const sym = { info: "i", bad: "!" }[kind];
+  return smallHeader() + `<div class="center">
+    <div class="circle" style="background:${color}">${sym}</div>
+    <div class="big-title">${title}</div><div class="big-sub">${text}</div>
+    ${withOrder ? `<div class="order-no"><small>${t().orderNo}</small><b>2D76DDC3</b></div><div class="countdown">${t().help}: +7 700 000 00 00</div>` : ""}
+  </div><div style="padding:0 20px 20px"><button class="btn" data-go="catalog">${t().other}</button></div>`;
+}
+
+function idle() {
+  const avail = PRODUCTS.filter((p) => p.stock > 0);
+  const p = avail[state.idleIdx % avail.length];
+  const now = new Date();
+  return `<div class="idle" data-go="catalog">
+    <div class="clock">${pad(now.getHours())}:${pad(now.getMinutes())}</div>
+    <div class="logo-big"><img src="${LOGO}" alt="IC Group"></div>
+    <div class="card hero">${photo(p)}<div><div style="font-size:24px;font-weight:500">${p.name}</div><div class="c-price" style="font-size:32px">${money(p.price)}</div></div></div>
+    <div class="tap">${t().tap}</div>
+  </div>`;
+}
+
+function pinScreen() {
+  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK"];
+  return smallHeader() + `<div class="pin"><div class="card pin-card">
+    <div style="font-size:26px;font-weight:700">Сервисный режим</div>
+    <div class="t-sub">Введите PIN</div>
+    <div class="pin-dots">${"●".repeat(state.pin.length) || "&nbsp;"}</div>
+    <div class="keys">${keys.map((k) => `<button class="key" data-key="${k}">${k}</button>`).join("")}</div>
+    <button class="btn" style="margin-top:18px;height:52px;font-size:18px" data-go="catalog">Отмена</button>
+  </div></div>`;
+}
+
+function service() {
+  const rows = PRODUCTS.map((p) => `<div class="card svc-row">${photo(p)}
+    <div class="grow"><b>${pad(p.n)} · ${p.name}</b><div>${money(p.price)}</div></div>
+    <button class="mini">−</button><div class="stock ${p.stock === 0 ? "zero" : ""}">${p.stock}</div><button class="mini">+</button>
+    <button class="mini">Тест</button></div>`).join("");
+  return `<div class="bar"><div class="grow"><div class="t-title">Сервисный режим</div><div class="t-sub">Автомат ZX20000901 · Офис, 2 этаж</div></div>
+      <button class="mini" style="height:52px;padding:0 18px" data-go="catalog">К витрине</button></div>
+    <div class="svc">
+      <div class="card svc-status">
+        <div><span class="dot"></span>Сервер: на связи</div><div><span class="dot"></span>Kaspi: кассир подключён</div>
+        <div><span class="dot"></span>Плата моторов: /dev/ttyS1</div><div><span class="dot"></span>Wi-Fi: ICG.local</div>
+      </div>
+      <div style="font-size:15px;color:var(--soft)">«Тест» крутит пружину один раз: товар выпадет, остаток не изменится. Остатки сразу уходят на сервер.</div>
+      <div style="display:grid;gap:8px">${rows}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:auto">
+        <button class="mini" style="height:52px">Подключение</button><button class="mini" style="height:52px">Настройки Android</button><button class="mini" style="height:52px;color:var(--red)">Закрыть приложение</button>
+      </div>
+    </div>`;
+}
+
+// ── отрисовка ──
+function render() {
+  const s = $("#screen");
+  s.className = "screen" + (isNight() ? " night" : "");
+  const L = t();
+  s.innerHTML = {
+    catalog: () => catalog(false), offline: () => catalog(true), pay, scanned: pay, dispensing, done,
+    refund: () => message("info", L.refundT, L.refundS, false),
+    help: () => message("bad", L.helpT, L.helpS, true),
+    expired: () => message("info", L.expT, L.expS, false),
+    idle, pin: pinScreen, service,
+  }[state.screen]();
+
+  const vp = $("#viewport");
+  s.style.transform = `scale(${state.zoom})`;
+  vp.style.width = 600 * state.zoom + "px";
+  vp.style.height = 1024 * state.zoom + "px";
+
+  $("#nav").innerHTML = SCREENS.map(([k, label]) => `<button class="pbtn ${state.screen === k ? "on" : ""}" data-go="${k}">${label}</button>`).join("");
+  $("#themes").innerHTML = [["auto", "Авто"], ["day", "День"], ["night", "Ночь"]].map(([k, l]) => `<button class="pbtn ${state.theme === k ? "on" : ""}" data-theme="${k}">${l}</button>`).join("");
+  $("#theme-note").textContent = state.theme === "auto" ? `Сейчас ${isNight() ? "ночь" : "день"}: тёмная тема включается с 20:00 до 7:00.` : "Тема закреплена вручную.";
+  $("#zooms").innerHTML = [[0.6, "60%"], [0.7, "70%"], [1, "100% (реальный размер)"]].map(([z, l]) => `<button class="pbtn ${state.zoom === z ? "on" : ""}" data-zoom="${z}">${l}</button>`).join("");
+  $("#sim").innerHTML = [
+    ["sim-scan", "Покупатель отсканировал QR"], ["sim-paid", "Оплата прошла"], ["sim-ok", "Мотор отработал"],
+    ["sim-err", "Ошибка мотора"], ["sim-noreply", "Плата не ответила"], ["sim-expire", "Время оплаты вышло"],
+  ].map(([k, l]) => `<button class="pbtn" data-sim="${k}">${l}</button>`).join("");
+  $("#dev-clock").textContent = new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+}
+
+function go(screen) {
+  state.screen = screen;
+  if (screen === "pay") { state.scanned = false; state.left = state.total; }
+  if (screen === "scanned") { state.scanned = true; if (state.left <= 0) state.left = 140; }
+  if (screen === "done") state.back = 6;
+  if (screen === "pin") state.pin = "";
+  if (screen === "dispensing") setTimeout(() => { if (state.screen === "dispensing") go("done"); }, 2600);
+  render();
+}
+
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-go],[data-buy],[data-lang],[data-theme],[data-zoom],[data-sim],[data-key]");
+  if (!el) return;
+  const d = el.dataset;
+  if (d.buy) { state.cell = Number(d.buy); go("pay"); }
+  else if (d.go) go(d.go);
+  else if (d.lang) { state.lang = d.lang; render(); }
+  else if (d.theme) { state.theme = d.theme; render(); }
+  else if (d.zoom) { state.zoom = Number(d.zoom); render(); }
+  else if (d.key) {
+    if (d.key === "⌫") state.pin = state.pin.slice(0, -1);
+    else if (d.key === "OK") { if (state.pin.length >= 4) return go("service"); }
+    else if (state.pin.length < 8) state.pin += d.key;
+    render();
+  } else if (d.sim) {
+    ({ "sim-scan": () => go("scanned"), "sim-paid": () => go("dispensing"), "sim-ok": () => go("done"),
+       "sim-err": () => go("refund"), "sim-noreply": () => go("help"), "sim-expire": () => go("expired") })[d.sim]();
+  }
+});
+
+setInterval(() => {
+  if (state.screen === "pay" || state.screen === "scanned") {
+    state.left = Math.max(0, state.left - 1);
+    if (state.left === 0) setTimeout(() => { if (state.left === 0 && (state.screen === "pay" || state.screen === "scanned")) go("expired"); }, 2500);
+    render();
+  } else if (state.screen === "done") {
+    state.back -= 1;
+    if (state.back <= 0) go("catalog"); else render();
+  } else if (state.screen === "idle") {
+    if (Date.now() % 4000 < 1000) { state.idleIdx++; render(); }
+  }
+}, 1000);
+
+render();
+</script>
+</body>
+</html>

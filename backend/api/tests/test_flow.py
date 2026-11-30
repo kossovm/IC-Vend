@@ -150,7 +150,7 @@ def test_refund_failure_is_flagged_and_can_be_retried(client, machine, fake):
     r = client.post(f"/api/machine/orders/{o['id']}/dispense-result", json={"token": "attempt-0001", "result": "motor_error"}, headers=h)
     assert r.json()["status"] == "refund_failed" and r.json()["stage"] == "problem"
     fake.refund_error = None
-    r = client.post(f"/api/admin/orders/{o['id']}/refund", headers=ADMIN)
+    r = client.post(f"/api/admin/orders/{o['id']}/refund", json={"password": "admin-secret"}, headers=ADMIN)
     assert r.json()["refunded"] is True and len(fake.refunds) == 1
 
 
